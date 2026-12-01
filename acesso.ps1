@@ -16,6 +16,7 @@ if (-not $admin) {
     return
 }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ProgressPreference = 'SilentlyContinue'   # barra de progresso deixa o download 10x mais lento
 
 function Passo($t) { Write-Host ''; Write-Host "===== $t =====" -ForegroundColor Cyan }
 function Falha($t) { Write-Host "ERRO: $t" -ForegroundColor Red; Write-Host 'Tire um print desta janela e mande.'; throw $t }
@@ -25,17 +26,25 @@ Passo '1/4  Instalando o servidor SSH'
 if (Get-Service sshd -ErrorAction SilentlyContinue) {
     Write-Host 'SSH ja instalado.'
 } else {
-    try { Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' | Out-Null } catch {}
-    if (-not (Get-Service sshd -ErrorAction SilentlyContinue) -and (Get-Command winget -ErrorAction SilentlyContinue)) {
-        winget install --id Microsoft.OpenSSH.Preview -e --silent --accept-source-agreements --accept-package-agreements
-    }
-    if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
-        Write-Host 'Baixando o instalador direto do GitHub da Microsoft...'
+    # 1o: instalador direto da Microsoft no GitHub (rapido, ~5 MB)
+    try {
+        Write-Host 'Baixando o instalador do SSH (GitHub da Microsoft)...'
         $a = (Invoke-RestMethod https://api.github.com/repos/PowerShell/Win32-OpenSSH/releases/latest).assets |
              Where-Object name -like 'OpenSSH-Win64-*.msi' | Select-Object -First 1
         $msi = "$env:TEMP\openssh.msi"
         Invoke-WebRequest $a.browser_download_url -OutFile $msi -UseBasicParsing
+        Write-Host 'Instalando...'
         Start-Process msiexec -ArgumentList "/i `"$msi`" /qn" -Wait
+    } catch { Write-Host "Instalador direto falhou: $_" -ForegroundColor Yellow }
+    # 2o: winget
+    if (-not (Get-Service sshd -ErrorAction SilentlyContinue) -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host 'Tentando pelo winget...'
+        winget install --id Microsoft.OpenSSH.Preview -e --silent --accept-source-agreements --accept-package-agreements
+    }
+    # 3o (ultimo recurso, lento): Windows Update
+    if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) {
+        Write-Host 'Tentando pelo Windows Update (pode demorar)...'
+        try { Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' | Out-Null } catch {}
     }
 }
 if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Falha 'o SSH nao instalou.' }
