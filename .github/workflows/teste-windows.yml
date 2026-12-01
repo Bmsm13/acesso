@@ -1,7 +1,7 @@
 name: teste-windows
 on:
   push:
-    paths: ['acesso.ps1', '.github/workflows/teste-windows.yml']
+    paths: ['acesso.ps1', 'acesso.exe', '.github/workflows/teste-windows.yml']
   workflow_dispatch:
 jobs:
   windows:
@@ -24,3 +24,17 @@ jobs:
           $uk = Join-Path $env:USERPROFILE '.ssh\authorized_keys'
           if (Test-Path $uk) { "chave do usuario: OK"; icacls $uk } else { "chave do usuario: nao gravada (runner sem sessao interativa)" }
           Test-NetConnection -ComputerName localhost -Port 22 | Select-Object TcpTestSucceeded
+      - name: Antivirus do Windows (Defender) examina o acesso.exe
+        shell: powershell
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue
+          Update-MpSignature -ErrorAction SilentlyContinue
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\acesso.exe" -DisableRemediation
+          "codigo do scan: $LASTEXITCODE (0 = limpo, 2 = ameaca)"
+          Get-MpThreatDetection | Format-List
+          if ($LASTEXITCODE -eq 2) { throw 'Defender acusou o acesso.exe' }
+      - name: Roda o acesso.exe em modo teste
+        shell: powershell
+        env:
+          ACESSO_TESTE: '1'
+        run: .\acesso.exe
