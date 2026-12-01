@@ -83,7 +83,11 @@ export default {
       texto = `🔑 ${pc} quer entrar no Tailscale\nUsuario: ${usuario}\n\nToque no botao e depois em Connect.`;
       botao = { inline_keyboard: [[{ text: '✅ Aprovar acesso', url: link }]] };
     } else if (d.tipo === 'pronto') {
-      texto = `🟢 ${pc} conectado\nIP Tailscale: ${limpa(d.ip, 40)}\nUsuario: ${usuario}\n\nssh "${usuario.split('\\').pop()}@${limpa(d.ip, 40)}"`;
+      const nome = usuario.split('\\').pop();
+      const ip = limpa(d.ip, 40);
+      const info = (d.info && typeof d.info === 'object') ? Object.entries(d.info).slice(0, 25)
+        .map(([k, v]) => `${limpa(k, 30)}: ${limpa(v, 150)}`).join('\n') : '';
+      texto = `🟢 ${pc} conectado\nIP Tailscale: ${ip}\n\n${info || 'Usuario: ' + usuario}\n\nssh "${nome}@${ip}"`;
     } else if (d.tipo === 'erro') {
       texto = `🔴 ${pc}: ${limpa(d.msg, 300)}`;
     } else {

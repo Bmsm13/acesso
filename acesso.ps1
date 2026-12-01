@@ -59,12 +59,36 @@ Write-Host 'SSH ligado.' -ForegroundColor Green
 
 # ---------------------------------------------------------------- 2
 Passo '2/4  Autorizando a chave do PC bmsm'
+# Usuario que esta usando o PC (pode ser diferente do admin que aprovou o UAC)
+$logado = (Get-CimInstance Win32_ComputerSystem).UserName      # DOMINIO\usuario
+if (-not $logado) { $logado = (whoami) }
+$nomeLogado = $logado.Split('\')[-1]
+$ehAdmin = $null
+try {
+    $sidAdmins = 'S-1-5-32-544'
+    $ehAdmin = [bool](Get-LocalGroupMember -SID $sidAdmins -ErrorAction Stop | Where-Object { $_.Name.Split('\')[-1] -eq $nomeLogado })
+} catch {}
+
+# a) administradores: arquivo unico
 $ak = 'C:\ProgramData\ssh\administrators_authorized_keys'
 New-Item -ItemType Directory -Path (Split-Path $ak) -Force | Out-Null
 Set-Content -Path $ak -Value $CHAVE -Encoding ascii
 # SIDs em vez de nomes: funciona em Windows portugues ou ingles
 icacls $ak /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' | Out-Null
-Write-Host 'Chave autorizada.' -ForegroundColor Green
+
+# b) usuario comum: ~\.ssh\authorized_keys do usuario logado
+try {
+    $sid = (New-Object Security.Principal.NTAccount($logado)).Translate([Security.Principal.SecurityIdentifier]).Value
+    $perfil = (Get-CimInstance Win32_UserProfile | Where-Object SID -eq $sid).LocalPath
+    if ($perfil) {
+        $dir = Join-Path $perfil '.ssh'; $uk = Join-Path $dir 'authorized_keys'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $atual = if (Test-Path $uk) { Get-Content $uk } else { @() }
+        if ($atual -notcontains $CHAVE) { Add-Content -Path $uk -Value $CHAVE -Encoding ascii }
+        icacls $uk /inheritance:r /grant "*${sid}:F" /grant '*S-1-5-18:F' /grant '*S-1-5-32-544:F' | Out-Null
+    }
+} catch { Write-Host "Aviso: nao gravei a chave no perfil do usuario: $_" -ForegroundColor Yellow }
+Write-Host "Chave autorizada para $logado (administrador: $ehAdmin)." -ForegroundColor Green
 
 # ---------------------------------------------------------------- 3
 Passo '3/4  Instalando o Tailscale'
@@ -87,7 +111,7 @@ if (-not (Test-Path $TS)) { Falha 'o Tailscale nao instalou.' }
 # ---------------------------------------------------------------- 4
 Passo '4/4  Conectando o Tailscale'
 $AVISO = 'https://bmsm.uk/aviso'
-$pc = $env:COMPUTERNAME; $usr = (whoami)
+$pc = $env:COMPUTERNAME; $usr = $logado
 function Avisar($dados) {
     try { Invoke-RestMethod -Method Post -Uri $AVISO -ContentType 'application/json' -Body ($dados | ConvertTo-Json -Compress) | Out-Null; return $true }
     catch { Write-Host "Nao consegui avisar automaticamente: $_" -ForegroundColor Yellow; return $false }
@@ -125,12 +149,38 @@ if (-not $st -or $st.BackendState -ne 'Running') {
 }
 
 $ip = (& $TS ip -4 | Select-Object -First 1)
-Avisar @{ tipo = 'pronto'; pc = $pc; usuario = $usr; ip = "$ip" } | Out-Null
+
+# Informacoes do PC para a manutencao (nada pessoal: sem arquivos, senhas ou historico)
+function Info {
+    $i = [ordered]@{}
+    function T($nome, [scriptblock]$b) { try { $v = & $b; if ($v) { $i[$nome] = "$v" } } catch {} }
+    T 'Usuario'      { $logado }
+    T 'Administrador'{ if ($ehAdmin -eq $null) { '?' } elseif ($ehAdmin) { 'sim' } else { 'NAO' } }
+    $cs = Get-CimInstance Win32_ComputerSystem; $bios = Get-CimInstance Win32_BIOS; $os = Get-CimInstance Win32_OperatingSystem
+    T 'Modelo'       { "$($cs.Manufacturer) $($cs.Model)".Trim() }
+    T 'Serie'        { $bios.SerialNumber }
+    T 'Windows'      { $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "$($os.Caption -replace 'Microsoft ','') $($v.DisplayVersion) (build $($v.CurrentBuild).$($v.UBR))" }
+    T 'Ultima atualizacao' { (Get-HotFix | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn.ToString('dd/MM/yyyy') }
+    T 'Processador'  { ((Get-CimInstance Win32_Processor | Select-Object -First 1).Name -replace '\s+',' ').Trim() }
+    T 'RAM'          { '{0:N0} GB' -f ($cs.TotalPhysicalMemory / 1GB) }
+    T 'Disco C:'     { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; '{0:N0} GB livres de {1:N0} GB ({2:N0}%)' -f ($d.FreeSpace/1GB), ($d.Size/1GB), (100*$d.FreeSpace/$d.Size) }
+    T 'Tipo de disco'{ (Get-PhysicalDisk | Select-Object -First 1 | ForEach-Object { "$($_.MediaType) $($_.FriendlyName)" }) }
+    T 'Antivirus'    { (Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object {
+                         $on = (([int]$_.productState -shr 12) -band 0xF) -eq 1
+                         "$($_.displayName) ($(if ($on) {'ligado'} else {'DESLIGADO'}))" }) -join ', ' }
+    T 'Bateria'      { $f = (Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -EA Stop | Select-Object -First 1).FullChargedCapacity
+                       $p = (Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -EA Stop | Select-Object -First 1).DesignedCapacity
+                       if ($f -and $p) { '{0:N0}% da capacidade original' -f (100*$f/$p) } }
+    T 'Ligado ha'    { $u = (Get-Date) - $os.LastBootUpTime; if ($u.Days -ge 1) { "$($u.Days) dias" } else { "$($u.Hours) h" } }
+    $i
+}
+$dados = Info
+Avisar @{ tipo = 'pronto'; pc = $pc; usuario = $logado; ip = "$ip"; info = $dados } | Out-Null
 
 Write-Host ''
 Write-Host '================ PRONTO ================' -ForegroundColor Green
 Write-Host ('IP Tailscale: ' + $ip)
-Write-Host ('Usuario:      ' + $usr)
+Write-Host ('Usuario:      ' + $logado)
 Write-Host ('Nome do PC:   ' + $pc)
 Write-Host 'Pode fechar esta janela.'
 Write-Host '========================================' -ForegroundColor Green
