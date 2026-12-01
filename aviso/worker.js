@@ -3,8 +3,53 @@
 // Token do bot e ID do grupo ficam como "secret" no Worker, nunca no script publico.
 const limpa = (v, n = 120) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
 
+const tg = (env, metodo, corpo) => fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/${metodo}`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo),
+});
+
+function quando(iso) {
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (min < 60) return `${min} min`;
+  if (min < 48 * 60) return `${Math.round(min / 60)} h`;
+  return `${Math.round(min / 1440)} dias`;
+}
+
+async function lista(env) {
+  const r = await fetch('https://api.tailscale.com/api/v2/tailnet/-/devices', {
+    headers: { authorization: `Bearer ${env.TS_API_KEY}` },
+  });
+  if (!r.ok) return `🔴 Tailscale respondeu ${r.status}. A chave da API venceu? Gere outra em login.tailscale.com/admin/settings/keys`;
+  const { devices } = await r.json();
+  devices.sort((a, b) => (b.connectedToControl - a.connectedToControl) || a.hostname.localeCompare(b.hostname));
+  const linhas = devices.map(d => {
+    const ip = (d.addresses || []).find(a => a.includes('.')) || '';
+    const sit = d.connectedToControl ? '🟢 online' : `🔴 offline há ${quando(d.lastSeen)}`;
+    return `${d.connectedToControl ? '🟢' : '🔴'} ${d.hostname} (${d.os})\n    ${ip} · ${sit.replace(/^\S+ /, '')}`;
+  });
+  const on = devices.filter(d => d.connectedToControl).length;
+  return `📋 Aparelhos no Tailscale: ${on} online de ${devices.length}\n\n${linhas.join('\n')}`;
+}
+
+// Telegram -> bmsm.uk/tg (webhook). Autenticado pelo cabecalho secreto que o Telegram manda.
+async function telegram(req, env) {
+  if (req.headers.get('x-telegram-bot-api-secret-token') !== env.TG_WEBHOOK_SECRET) return new Response('nao\n', { status: 403 });
+  const u = await req.json().catch(() => ({}));
+  const m = u.message;
+  if (!m || !m.text) return new Response('ok');
+  const permitidos = String(env.TELEGRAM_PERMITIDOS || '').split(',');
+  if (!permitidos.includes(String(m.chat.id))) return new Response('ok');
+  const cmd = m.text.trim().split(/[\s@]/)[0].toLowerCase();
+  let texto = null;
+  if (cmd === '/lista') texto = await lista(env);
+  else if (cmd === '/start' || cmd === '/ajuda') texto = 'Comandos:\n/lista — aparelhos no Tailscale (online/offline)';
+  if (texto) await tg(env, 'sendMessage', { chat_id: m.chat.id, text: texto, disable_web_page_preview: true });
+  return new Response('ok');
+}
+
 export default {
   async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === '/tg' && req.method === 'POST') return telegram(req, env);
     if (req.method !== 'POST') return new Response('ok\n');
     let d;
     try { d = await req.json(); } catch { return new Response('json invalido\n', { status: 400 }); }
@@ -28,9 +73,7 @@ export default {
 
     const corpo = { chat_id: env.TELEGRAM_CHAT, text: texto, disable_web_page_preview: true };
     if (botao) corpo.reply_markup = botao;
-    const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo),
-    });
+    const r = await tg(env, 'sendMessage', corpo);
     return new Response(r.ok ? 'enviado\n' : 'falhou\n', { status: r.ok ? 200 : 502 });
   },
 };
