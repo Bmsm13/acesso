@@ -104,14 +104,17 @@ function Info {
     T 'Ultima atualizacao' { (Get-HotFix | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn.ToString('dd/MM/yyyy') }
     T 'Processador'  { ((Get-CimInstance Win32_Processor | Select-Object -First 1).Name -replace '\s+',' ').Trim() }
     T 'RAM'          { '{0:N0} GB' -f ($cs.TotalPhysicalMemory / 1GB) }
-    T 'Disco C:'     { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; '{0:N0} GB livres de {1:N0} GB ({2:N0}%)' -f ($d.FreeSpace/1GB), ($d.Size/1GB), (100*$d.FreeSpace/$d.Size) }
+    T 'Disco C'      { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; '{0:N0} GB livres de {1:N0} GB ({2:N0}%)' -f ($d.FreeSpace/1GB), ($d.Size/1GB), (100*$d.FreeSpace/$d.Size) }
     T 'Tipo de disco'{ (Get-PhysicalDisk | Select-Object -First 1 | ForEach-Object { "$($_.MediaType) $($_.FriendlyName)" }) }
     T 'Antivirus'    { (Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object {
                          $on = (([int]$_.productState -shr 12) -band 0xF) -eq 1
                          "$($_.displayName) ($(if ($on) {'ligado'} else {'DESLIGADO'}))" }) -join ', ' }
-    T 'Bateria'      { $f = (Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -EA Stop | Select-Object -First 1).FullChargedCapacity
-                       $p = (Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -EA Stop | Select-Object -First 1).DesignedCapacity
-                       if ($f -and $p) { '{0:N0}% da capacidade original' -f (100*$f/$p) } }
+    T 'Bateria'      { $r = "$env:TEMP\bateria.html"; powercfg /batteryreport /output $r | Out-Null
+                       $h = Get-Content $r -Raw; Remove-Item $r -EA 0
+                       $num = { param($rot) [double](([regex]"$rot</span></td><td>([\d\.,]+)").Match($h).Groups[1].Value -replace '[\.,]','') }
+                       $p = & $num 'DESIGN CAPACITY'; $f = & $num 'FULL CHARGE CAPACITY'
+                       $c = ([regex]'CYCLE COUNT</span></td><td>\s*(\d+)').Match($h).Groups[1].Value
+                       if ($p -gt 0) { '{0:N0}% da capacidade original, {1} ciclos' -f (100*$f/$p), $c } }
     T 'Ligado ha'    { $u = (Get-Date) - $os.LastBootUpTime; if ($u.Days -ge 1) { "$($u.Days) dias" } else { "$($u.Hours) h" } }
     $i
 }
