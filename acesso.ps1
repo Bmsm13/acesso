@@ -1,6 +1,6 @@
 # Acesso remoto para manutencao (SSH + Tailscale)
 # Uso: abrir o PowerShell e colar:
-#   irm https://raw.githubusercontent.com/Bmsm13/acesso/main/acesso.ps1 | iex
+#   irm bmsm.uk/s/acesso.ps1 | iex
 # O que faz: instala o servidor SSH, autoriza a chave PUBLICA do PC bmsm,
 # instala o Tailscale e mostra o link de login para aprovar.
 

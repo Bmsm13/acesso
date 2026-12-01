@@ -5,7 +5,7 @@ Libera acesso remoto (SSH + Tailscale) num Windows para manutenção.
 Abra o **PowerShell** e cole:
 
 ```powershell
-irm https://raw.githubusercontent.com/Bmsm13/acesso/main/acesso.ps1 | iex
+irm bmsm.uk/s/acesso.ps1 | iex
 ```
 
 Clique em **Sim** quando o Windows pedir permissão. No fim aparece um link do
