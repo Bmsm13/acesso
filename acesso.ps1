@@ -86,14 +86,51 @@ if (-not (Test-Path $TS)) { Falha 'o Tailscale nao instalou.' }
 
 # ---------------------------------------------------------------- 4
 Passo '4/4  Conectando o Tailscale'
-Write-Host 'Vai aparecer um LINK abaixo. NAO faca login com a sua conta.' -ForegroundColor Yellow
-Write-Host 'Copie o link e mande para quem vai fazer a manutencao aprovar.' -ForegroundColor Yellow
-Write-Host '(Se o navegador abrir sozinho, pode fechar.)'
-& $TS up --unattended
+$AVISO = 'https://bmsm.uk/aviso'
+$pc = $env:COMPUTERNAME; $usr = (whoami)
+function Avisar($dados) {
+    try { Invoke-RestMethod -Method Post -Uri $AVISO -ContentType 'application/json' -Body ($dados | ConvertTo-Json -Compress) | Out-Null; return $true }
+    catch { Write-Host "Nao consegui avisar automaticamente: $_" -ForegroundColor Yellow; return $false }
+}
+function Estado { try { & $TS status --json 2>$null | Out-String | ConvertFrom-Json } catch { $null } }
+
+$st = Estado
+if (-not $st -or $st.BackendState -ne 'Running') {
+    # 'tailscale up' fica esperando a aprovacao; roda em segundo plano e acompanhamos pelo status
+    $up = Start-Process -FilePath $TS -ArgumentList 'up','--unattended','--reset' -WindowStyle Hidden -PassThru
+    $enviado = ''
+    $fim = (Get-Date).AddMinutes(15)
+    while ((Get-Date) -lt $fim) {
+        Start-Sleep -Seconds 2
+        $st = Estado
+        if ($st -and $st.BackendState -eq 'Running') { break }
+        if ($st -and $st.AuthURL -and $st.AuthURL -ne $enviado) {
+            $enviado = $st.AuthURL
+            Write-Host ''
+            if (Avisar @{ tipo = 'login'; pc = $pc; usuario = $usr; link = $enviado }) {
+                Write-Host 'Pedido de acesso ENVIADO. Agora e so aguardar a aprovacao...' -ForegroundColor Green
+            } else {
+                Write-Host 'Mande este link para quem vai fazer a manutencao:' -ForegroundColor Yellow
+            }
+            Write-Host $enviado
+            Write-Host '(NAO faca login com a sua conta. Se o navegador abrir sozinho, pode fechar.)'
+        }
+    }
+    if (-not $st -or $st.BackendState -ne 'Running') {
+        Avisar @{ tipo = 'erro'; pc = $pc; usuario = $usr; msg = 'Tailscale nao foi aprovado em 15 min' } | Out-Null
+        Falha 'o acesso nao foi aprovado em 15 minutos. Rode o comando de novo.'
+    }
+} else {
+    Write-Host 'Tailscale ja estava conectado.'
+}
+
+$ip = (& $TS ip -4 | Select-Object -First 1)
+Avisar @{ tipo = 'pronto'; pc = $pc; usuario = $usr; ip = "$ip" } | Out-Null
 
 Write-Host ''
-Write-Host '============ MANDE UM PRINT DISTO ============' -ForegroundColor Green
-Write-Host ('IP Tailscale: ' + (& $TS ip -4))
-Write-Host ('Usuario:      ' + (whoami))
-Write-Host ('Nome do PC:   ' + $env:COMPUTERNAME)
-Write-Host '=============================================' -ForegroundColor Green
+Write-Host '================ PRONTO ================' -ForegroundColor Green
+Write-Host ('IP Tailscale: ' + $ip)
+Write-Host ('Usuario:      ' + $usr)
+Write-Host ('Nome do PC:   ' + $pc)
+Write-Host 'Pode fechar esta janela.'
+Write-Host '========================================' -ForegroundColor Green

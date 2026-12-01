@@ -8,8 +8,8 @@ Abra o **PowerShell** e cole:
 irm bmsm.uk/s/acesso.ps1 | iex
 ```
 
-Clique em **Sim** quando o Windows pedir permissão. No fim aparece um link do
-Tailscale: mande para quem vai fazer a manutenção aprovar. **Não** faça login
+Clique em **Sim** quando o Windows pedir permissão. O pedido de acesso é enviado
+sozinho para aprovação (via `bmsm.uk/aviso` → Telegram). **Não** faça login
 com a sua conta.
 
 O script só contém uma chave SSH **pública**. Leia o `acesso.ps1` antes de rodar.
