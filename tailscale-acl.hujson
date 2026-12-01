@@ -1,0 +1,21 @@
+// Politica do Tailscale (conta bmsmcpx@). Backup da anterior: tailscale-acl-antes-2026-12-01.hujson
+{
+	// PCs de clientes instalados pelo acesso.ps1 recebem a etiqueta tag:cliente.
+	"tagOwners": {
+		"tag:cliente": ["autogroup:admin"],
+	},
+	"grants": [
+		// Os seus aparelhos (sem etiqueta) alcancam tudo, inclusive os clientes.
+		{"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+		// Clientes nao tem regra nenhuma: nao iniciam conexao com ninguem
+		// (nem com voce, nem com o Acer, nem com outro cliente). So respondem.
+	],
+	"ssh": [
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst":    ["autogroup:self"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+	],
+}

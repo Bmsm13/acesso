@@ -97,7 +97,7 @@ function Estado { try { & $TS status --json 2>$null | Out-String | ConvertFrom-J
 $st = Estado
 if (-not $st -or $st.BackendState -ne 'Running') {
     # 'tailscale up' fica esperando a aprovacao; roda em segundo plano e acompanhamos pelo status
-    $up = Start-Process -FilePath $TS -ArgumentList 'up','--unattended','--reset' -WindowStyle Hidden -PassThru
+    $up = Start-Process -FilePath $TS -ArgumentList 'up','--unattended','--reset','--advertise-tags=tag:cliente' -WindowStyle Hidden -PassThru
     $enviado = ''
     $fim = (Get-Date).AddMinutes(15)
     while ((Get-Date) -lt $fim) {

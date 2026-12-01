@@ -30,6 +30,24 @@ async function lista(env) {
   return `📋 Aparelhos no Tailscale: ${on} online de ${devices.length}\n\n${linhas.join('\n')}`;
 }
 
+// De onde veio o pedido (a Cloudflare informa sem custo)
+function origem(req) {
+  const c = req.cf || {};
+  const lugar = [c.city, c.regionCode || c.region, c.country].filter(Boolean).join('/');
+  return `📍 ${lugar || '?'} · ${c.asOrganization || '?'} · ${req.headers.get('cf-connecting-ip') || '?'}`;
+}
+
+// Limite: no maximo LIMITE avisos por minuto por IP (contador no cache de cada datacenter)
+const LIMITE = 5;
+async function excedeu(req) {
+  const ip = req.headers.get('cf-connecting-ip') || 'x';
+  const chave = new Request(`https://limite.invalid/${encodeURIComponent(ip)}/${Math.floor(Date.now() / 60000)}`);
+  const atual = await caches.default.match(chave);
+  const n = atual ? parseInt(await atual.text(), 10) + 1 : 1;
+  await caches.default.put(chave, new Response(String(n), { headers: { 'cache-control': 'max-age=90' } }));
+  return n > LIMITE;
+}
+
 // Telegram -> bmsm.uk/tg (webhook). Autenticado pelo cabecalho secreto que o Telegram manda.
 async function telegram(req, env) {
   if (req.headers.get('x-telegram-bot-api-secret-token') !== env.TG_WEBHOOK_SECRET) return new Response('nao\n', { status: 403 });
@@ -51,6 +69,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/tg' && req.method === 'POST') return telegram(req, env);
     if (req.method !== 'POST') return new Response('ok\n');
+    if (await excedeu(req)) return new Response('muitos pedidos, espere 1 minuto\n', { status: 429 });
     let d;
     try { d = await req.json(); } catch { return new Response('json invalido\n', { status: 400 }); }
 
@@ -71,6 +90,7 @@ export default {
       return new Response('tipo invalido\n', { status: 400 });
     }
 
+    texto += `\n\n${origem(req)}`;
     const corpo = { chat_id: env.TELEGRAM_CHAT, text: texto, disable_web_page_preview: true };
     if (botao) corpo.reply_markup = botao;
     const r = await tg(env, 'sendMessage', corpo);
