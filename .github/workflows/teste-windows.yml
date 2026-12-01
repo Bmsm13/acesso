@@ -1,0 +1,26 @@
+name: teste-windows
+on:
+  push:
+    paths: ['acesso.ps1', '.github/workflows/teste-windows.yml']
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Roda o acesso.ps1 em modo teste (sem Tailscale e sem aviso)
+        shell: powershell
+        env:
+          ACESSO_TESTE: '1'
+        run: .\acesso.ps1
+      - name: Confere SSH e chaves
+        shell: powershell
+        run: |
+          Get-Service sshd | Format-Table Name,Status,StartType
+          if ((Get-Service sshd).Status -ne 'Running') { throw 'sshd nao esta rodando' }
+          $ak = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          if (-not (Select-String -Path $ak -Pattern 'bmsm@pc' -Quiet)) { throw 'chave de admin ausente' }
+          icacls $ak
+          $uk = Join-Path $env:USERPROFILE '.ssh\authorized_keys'
+          if (Test-Path $uk) { "chave do usuario: OK"; icacls $uk } else { "chave do usuario: nao gravada (runner sem sessao interativa)" }
+          Test-NetConnection -ComputerName localhost -Port 22 | Select-Object TcpTestSucceeded

@@ -5,6 +5,7 @@
 # instala o Tailscale e mostra o link de login para aprovar.
 
 $ErrorActionPreference = 'Stop'
+$TESTE = $env:ACESSO_TESTE -eq '1'   # usado so pelo teste automatico no GitHub: pula Tailscale e aviso
 $URL   = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/acesso.ps1'
 $CHAVE = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBUavSCfRU3ctZ8Dzk0mVE/JccplZnOJz8s3+UGEnkHg bmsm@pc'
 
@@ -90,6 +91,36 @@ try {
 } catch { Write-Host "Aviso: nao gravei a chave no perfil do usuario: $_" -ForegroundColor Yellow }
 Write-Host "Chave autorizada para $logado (administrador: $ehAdmin)." -ForegroundColor Green
 
+# Informacoes do PC para a manutencao (nada pessoal: sem arquivos, senhas ou historico)
+function Info {
+    $i = [ordered]@{}
+    function T($nome, [scriptblock]$b) { try { $v = & $b; if ($v) { $i[$nome] = "$v" } } catch {} }
+    T 'Usuario'      { $logado }
+    T 'Administrador'{ if ($ehAdmin -eq $null) { '?' } elseif ($ehAdmin) { 'sim' } else { 'NAO' } }
+    $cs = Get-CimInstance Win32_ComputerSystem; $bios = Get-CimInstance Win32_BIOS; $os = Get-CimInstance Win32_OperatingSystem
+    T 'Modelo'       { "$($cs.Manufacturer) $($cs.Model)".Trim() }
+    T 'Serie'        { $bios.SerialNumber }
+    T 'Windows'      { $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "$($os.Caption -replace 'Microsoft ','') $($v.DisplayVersion) (build $($v.CurrentBuild).$($v.UBR))" }
+    T 'Ultima atualizacao' { (Get-HotFix | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn.ToString('dd/MM/yyyy') }
+    T 'Processador'  { ((Get-CimInstance Win32_Processor | Select-Object -First 1).Name -replace '\s+',' ').Trim() }
+    T 'RAM'          { '{0:N0} GB' -f ($cs.TotalPhysicalMemory / 1GB) }
+    T 'Disco C:'     { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; '{0:N0} GB livres de {1:N0} GB ({2:N0}%)' -f ($d.FreeSpace/1GB), ($d.Size/1GB), (100*$d.FreeSpace/$d.Size) }
+    T 'Tipo de disco'{ (Get-PhysicalDisk | Select-Object -First 1 | ForEach-Object { "$($_.MediaType) $($_.FriendlyName)" }) }
+    T 'Antivirus'    { (Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object {
+                         $on = (([int]$_.productState -shr 12) -band 0xF) -eq 1
+                         "$($_.displayName) ($(if ($on) {'ligado'} else {'DESLIGADO'}))" }) -join ', ' }
+    T 'Bateria'      { $f = (Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -EA Stop | Select-Object -First 1).FullChargedCapacity
+                       $p = (Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -EA Stop | Select-Object -First 1).DesignedCapacity
+                       if ($f -and $p) { '{0:N0}% da capacidade original' -f (100*$f/$p) } }
+    T 'Ligado ha'    { $u = (Get-Date) - $os.LastBootUpTime; if ($u.Days -ge 1) { "$($u.Days) dias" } else { "$($u.Hours) h" } }
+    $i
+}
+if ($TESTE) {
+    Passo 'TESTE: informacoes coletadas'
+    Info | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+    return
+}
+
 # ---------------------------------------------------------------- 3
 Passo '3/4  Instalando o Tailscale'
 $TS = 'C:\Program Files\Tailscale\tailscale.exe'
@@ -150,30 +181,6 @@ if (-not $st -or $st.BackendState -ne 'Running') {
 
 $ip = (& $TS ip -4 | Select-Object -First 1)
 
-# Informacoes do PC para a manutencao (nada pessoal: sem arquivos, senhas ou historico)
-function Info {
-    $i = [ordered]@{}
-    function T($nome, [scriptblock]$b) { try { $v = & $b; if ($v) { $i[$nome] = "$v" } } catch {} }
-    T 'Usuario'      { $logado }
-    T 'Administrador'{ if ($ehAdmin -eq $null) { '?' } elseif ($ehAdmin) { 'sim' } else { 'NAO' } }
-    $cs = Get-CimInstance Win32_ComputerSystem; $bios = Get-CimInstance Win32_BIOS; $os = Get-CimInstance Win32_OperatingSystem
-    T 'Modelo'       { "$($cs.Manufacturer) $($cs.Model)".Trim() }
-    T 'Serie'        { $bios.SerialNumber }
-    T 'Windows'      { $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "$($os.Caption -replace 'Microsoft ','') $($v.DisplayVersion) (build $($v.CurrentBuild).$($v.UBR))" }
-    T 'Ultima atualizacao' { (Get-HotFix | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn.ToString('dd/MM/yyyy') }
-    T 'Processador'  { ((Get-CimInstance Win32_Processor | Select-Object -First 1).Name -replace '\s+',' ').Trim() }
-    T 'RAM'          { '{0:N0} GB' -f ($cs.TotalPhysicalMemory / 1GB) }
-    T 'Disco C:'     { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; '{0:N0} GB livres de {1:N0} GB ({2:N0}%)' -f ($d.FreeSpace/1GB), ($d.Size/1GB), (100*$d.FreeSpace/$d.Size) }
-    T 'Tipo de disco'{ (Get-PhysicalDisk | Select-Object -First 1 | ForEach-Object { "$($_.MediaType) $($_.FriendlyName)" }) }
-    T 'Antivirus'    { (Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object {
-                         $on = (([int]$_.productState -shr 12) -band 0xF) -eq 1
-                         "$($_.displayName) ($(if ($on) {'ligado'} else {'DESLIGADO'}))" }) -join ', ' }
-    T 'Bateria'      { $f = (Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -EA Stop | Select-Object -First 1).FullChargedCapacity
-                       $p = (Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -EA Stop | Select-Object -First 1).DesignedCapacity
-                       if ($f -and $p) { '{0:N0}% da capacidade original' -f (100*$f/$p) } }
-    T 'Ligado ha'    { $u = (Get-Date) - $os.LastBootUpTime; if ($u.Days -ge 1) { "$($u.Days) dias" } else { "$($u.Hours) h" } }
-    $i
-}
 $dados = Info
 Avisar @{ tipo = 'pronto'; pc = $pc; usuario = $logado; ip = "$ip"; info = $dados } | Out-Null
 
