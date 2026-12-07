@@ -194,7 +194,12 @@ function RodaAqui($url, $semIA) {
 
 # Programas com tela propria: baixa (com o plano B) e abre numa janela propria, ja como administrador.
 # Se o Windows negar abrir outra janela, roda nesta mesma.
+$PELO_SSH = [bool]$env:SSH_CONNECTION   # rodando pelo SSH: nao ha tela, janela nova ficaria invisivel
 function JanelaNova($url) {
+    if ($PELO_SSH) {
+        Aviso 'Pelo SSH nao ha tela: rodando aqui mesmo. Programa com janela grafica (ex.: WinUtil) nao aparece; use no PC.'
+        RodaAqui $url; return
+    }
     $codigo = Baixar $url
     if ($null -eq $codigo) { return }
     $arq = Join-Path $env:TEMP ("kit-" + [guid]::NewGuid().ToString('N') + '.ps1')
@@ -375,7 +380,7 @@ function Licenca {
                   cscript //nologo "$env:SystemRoot\System32\slmgr.vbs" /ipk $k
                   cscript //nologo "$env:SystemRoot\System32\slmgr.vbs" /ato
               } else { Aviso 'Formato invalido.' } }
-        '3' { Start-Process 'ms-settings:activation' }
+        '3' { if ($PELO_SSH) { Aviso 'Pelo SSH nao ha tela: a solucao de problemas de ativacao so abre no PC.' } else { Start-Process 'ms-settings:activation' } }
     }
 }
 
@@ -534,11 +539,10 @@ function PiRemover {
     if (-not (Sim 'Remover o Pi, as conversas dele e o Node.js que o kit instalou?')) { return }
     if (AchaPi) { cmd /c "npm uninstall -g @earendil-works/pi-coding-agent --loglevel=error 2>&1" | Out-Host; $global:LASTEXITCODE = 0 }
     Remove-Item $dados -Recurse -Force -EA 0
-    if (Test-Path $node) {
-        Remove-Item $node -Recurse -Force -EA 0
-        $p = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -and $_ -notlike "$node*" }) -join ';'
-        [Environment]::SetEnvironmentVariable('Path', $p, 'User')
-    }
+    if (Test-Path $node) { Remove-Item $node -Recurse -Force -EA 0 }
+    # PATH do usuario sem o Node do Pi e sem a pasta do Pi do instalador oficial (~\.pi\agent\bin)
+    $p = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -and $_ -notlike "$node*" -and $_ -notlike "$dados*" }) -join ';'
+    [Environment]::SetEnvironmentVariable('Path', $p, 'User')
     AtualizaPath
     if (AchaPi) { Aviso 'Ainda achei um pi.cmd (instalado por fora do kit?).' } else { Ok 'O Pi saiu deste PC.' }
 }
