@@ -109,7 +109,8 @@ function Info {
     T 'Antivirus'    { (Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object {
                          $on = (([int]$_.productState -shr 12) -band 0xF) -eq 1
                          "$($_.displayName) ($(if ($on) {'ligado'} else {'DESLIGADO'}))" }) -join ', ' }
-    T 'Bateria'      { $r = "$env:TEMP\bateria.html"; powercfg /batteryreport /output $r | Out-Null
+    T 'Bateria'      { if (-not (Get-CimInstance Win32_Battery)) { return }   # desktop/VM: powercfg falha e deixa codigo de erro
+                       $r = "$env:TEMP\bateria.html"; powercfg /batteryreport /output $r | Out-Null
                        $h = Get-Content $r -Raw; Remove-Item $r -EA 0
                        $num = { param($rot) [double](([regex]"$rot</span></td><td>([\d\.,]+)").Match($h).Groups[1].Value -replace '[\.,]','') }
                        $p = & $num 'DESIGN CAPACITY'; $f = & $num 'FULL CHARGE CAPACITY'
