@@ -372,6 +372,91 @@ function Reparos {
     }
 }
 
+# ---------------------------------------------------------------- Pi (agente de IA no terminal)
+# Instala pelo instalador oficial (pi.dev/install.ps1, interativo: abre numa janela propria), configura o
+# provedor gratis APIsFreeLLM como padrao e abre o Pi numa janela nova, como ADMINISTRADOR (decisao do Wesley:
+# ele comanda o Pi). Atencao: o Pi NAO pede aprovacao antes de cada comando. Telemetria do Pi ja vem desligada
+# (enableAnalytics false); PI_OFFLINE=1 corta as consultas de versao/catalogo ao pi.dev.
+function AtualizaPath {
+    $env:PATH = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) |
+                 Where-Object { $_ }) -join ';'
+}
+function AchaPi {
+    AtualizaPath
+    $c = Get-Command pi.cmd -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Source }
+    return $null
+}
+function InstaladorPi {
+    $codigo = Baixar 'https://pi.dev/install.ps1'
+    if ($null -eq $codigo) { return $false }
+    $arq = Join-Path $env:TEMP 'pi-install.ps1'
+    Set-Content -Path $arq -Value $codigo -Encoding UTF8
+    Start-Process powershell -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$arq`""
+    Remove-Item $arq -Force -EA 0
+    return $true
+}
+function PiConfig {
+    $dir = if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { Join-Path $env:USERPROFILE '.pi\agent' }
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    # modelos: so acrescenta/atualiza o provedor gratis, sem apagar outros que ja existam
+    $mf = Join-Path $dir 'models.json'
+    $m = if (Test-Path $mf) { try { Get-Content $mf -Raw | ConvertFrom-Json } catch { $null } } else { $null }
+    if (-not $m) { $m = [pscustomobject]@{} }
+    if (-not $m.providers) { $m | Add-Member -NotePropertyName providers -NotePropertyValue ([pscustomobject]@{}) -Force }
+    $m.providers | Add-Member -NotePropertyName apisfreellm -Force -NotePropertyValue ([pscustomobject]@{
+        name = 'APIsFreeLLM (gratis)'; baseUrl = 'https://api.apisfreellm.com/v1'; api = 'openai-completions'; apiKey = 'free'
+        models = @([pscustomobject]@{ id = 'free-ai'; name = 'free-ai (APIsFreeLLM)'; contextWindow = 32000; maxTokens = 16000 })
+    })
+    [IO.File]::WriteAllText($mf, ($m | ConvertTo-Json -Depth 10))   # UTF-8 sem BOM: o Node le melhor
+    # ajustes: modelo padrao, PowerShell no lugar do bash, analytics desligado; o resto fica como estava
+    $sf = Join-Path $dir 'settings.json'
+    $st = if (Test-Path $sf) { try { Get-Content $sf -Raw | ConvertFrom-Json } catch { $null } } else { $null }
+    if (-not $st) { $st = [pscustomobject]@{} }
+    $novo = @{ defaultProvider = 'apisfreellm'; defaultModel = 'free-ai'; defaultTools = @('read', 'powershell', 'edit', 'write'); enableAnalytics = $false }
+    foreach ($k in $novo.Keys) { $st | Add-Member -NotePropertyName $k -NotePropertyValue $novo[$k] -Force }
+    [IO.File]::WriteAllText($sf, ($st | ConvertTo-Json -Depth 10))
+    return $dir
+}
+function Pi {
+    Passo 'Pi (agente de IA no terminal)'
+    $pi = AchaPi
+    if (-not $pi) {
+        Write-Host 'O Pi nao esta instalado neste PC.'
+        if (-not (Sim 'Instalar agora pelo instalador oficial (pi.dev)?')) { return }
+        Aviso 'Vai abrir a janela do instalador. Nela: Enter para instalar; se perguntar do Node.js, Enter (sim).'
+        if (-not (InstaladorPi)) { return }
+        $pi = AchaPi
+        if (-not $pi) { Aviso 'O Pi nao apareceu depois da instalacao. Veja a janela do instalador e tente de novo.'; return }
+    }
+    $dir = PiConfig
+    Ok "Pi pronto ($pi), com o modelo gratis free-ai (APIsFreeLLM) como padrao. Configuracao em $dir"
+    Aviso 'O Pi roda como ADMINISTRADOR e nao pede aprovacao antes de cada comando: acompanhe o que ele faz.'
+    Write-Host 'Dentro do Pi: escreva o pedido; /model troca o modelo; Ctrl+C duas vezes sai.'
+    $cmd = "`$env:PI_OFFLINE='1'; Set-Location `$env:USERPROFILE; & '$pi'"
+    $wt = Get-Command wt.exe -ErrorAction SilentlyContinue
+    if ($wt) { Start-Process $wt.Source -ArgumentList "powershell -NoExit -ExecutionPolicy Bypass -Command `"$cmd`"" }
+    else { Start-Process powershell -ArgumentList "-NoExit -ExecutionPolicy Bypass -Command `"$cmd`"" }
+}
+function PiRemover {
+    Passo 'Remover o Pi deste PC'
+    if (AchaPi) {
+        Aviso 'Vai abrir a janela do instalador oficial. Nela, aperte  u  (Uninstall Pi).'
+        if (-not (Sim 'Continuar?')) { return }
+        InstaladorPi | Out-Null
+    } else { Write-Host 'O Pi nao esta instalado.' }
+    $dados = Join-Path $env:USERPROFILE '.pi'
+    if ((Test-Path $dados) -and (Sim "Apagar tambem as conversas e a configuracao do Pi ($dados)?")) { Remove-Item $dados -Recurse -Force -EA 0; Ok 'Apagado.' }
+    $node = Join-Path $env:LOCALAPPDATA 'pi-node'
+    if ((Test-Path $node) -and (Sim "Apagar o Node.js que o instalador do Pi colocou ($node)?")) {
+        Remove-Item $node -Recurse -Force -EA 0
+        $p = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -and $_ -notlike "$node*" }) -join ';'
+        [Environment]::SetEnvironmentVariable('Path', $p, 'User')
+        Ok 'Node.js do Pi apagado.'
+    }
+    if (-not (AchaPi)) { Ok 'O Pi nao esta mais neste PC.' }
+}
+
 # ================================================================ motor do menu (menu.json)
 function Interno($id) {
     switch ($id) {
@@ -380,6 +465,8 @@ function Interno($id) {
         'limpeza'     { Limpeza }
         'licenca'     { Licenca }
         'reparos'     { Reparos }
+        'pi'          { Pi }
+        'piremover'   { PiRemover }
         default       { Aviso "Opcao interna desconhecida: $id (atualize o kit.ps1)" }
     }
 }

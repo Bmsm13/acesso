@@ -116,3 +116,27 @@ jobs:
             # servico gratis de terceiros: fora do ar nao quebra o teste do kit, so avisa
             "AVISO: APIsFreeLLM nao respondeu: $($_.Exception.Message)"
           }
+      - name: Node 22 para o teste do Pi
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pi com o modelo gratis (instala pelo npm, configura com o PiConfig do kit e pergunta)
+        shell: powershell
+        env:
+          KIT_TESTE: '1'
+          KIT_SO_FUNCOES: '1'
+          PI_OFFLINE: '1'
+        run: |
+          npm install -g --ignore-scripts @earendil-works/pi-coding-agent 2>&1 | Select-Object -Last 3
+          . .\kit.ps1
+          $dir = PiConfig
+          Get-Content (Join-Path $dir 'settings.json')
+          $pi = AchaPi
+          if (-not $pi) { $pi = (Get-Command pi -ErrorAction Stop).Source }
+          "pi: $pi"
+          & $pi --version
+          try {
+            $r = & $pi -p 'Responda somente a palavra: funcionando' 2>&1 | Out-String
+            "resposta do Pi: $r"
+          } catch { "AVISO: o Pi nao respondeu: $($_.Exception.Message)" }
+          $global:LASTEXITCODE = 0

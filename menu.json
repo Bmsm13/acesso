@@ -55,6 +55,27 @@
           "janela": false
         }
       ]
+    },
+    {
+      "tipo": "submenu",
+      "nome": "IA no PC (Pi)",
+      "desc": "agente de IA no terminal, com modelo gratis",
+      "itens": [
+        {
+          "tipo": "interno",
+          "id": "pi",
+          "nome": "Instalar e abrir o Pi",
+          "antes": [],
+          "depois": []
+        },
+        {
+          "tipo": "interno",
+          "id": "piremover",
+          "nome": "Remover o Pi deste PC",
+          "antes": [],
+          "depois": []
+        }
+      ]
     }
   ],
   "ia": {

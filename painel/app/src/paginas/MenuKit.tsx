@@ -15,6 +15,8 @@ const INTERNO_TXT: Record<string, string> = {
   limpeza: 'temporários, Windows Update, lixeira com confirmação',
   licenca: 'estado do Windows/Office, chave OEM ou comprada',
   reparos: 'DISM/SFC, rede, impressora, chkdsk, ponto de restauração',
+  pi: 'instala (pi.dev) e abre o Pi como administrador, com o modelo grátis APIsFreeLLM',
+  piremover: 'desinstala o Pi e, se quiser, as conversas e o Node.js dele',
 };
 
 const pegarItem = (m: Menu, c: Caminho): ItemMenu | null => {
