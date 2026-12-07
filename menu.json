@@ -56,5 +56,8 @@
         }
       ]
     }
-  ]
+  ],
+  "ia": {
+    "modo": "apisfreellm"
+  }
 }
