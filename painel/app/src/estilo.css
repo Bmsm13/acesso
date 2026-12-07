@@ -212,3 +212,4 @@ td .estado:has(+ *) { margin-right: 8px; }
 .ok .tipo, .ultima.ok { color: var(--verde); }
 .erro .tipo, .ultima.erro, .linha.erro { color: var(--vermelho); }
 .info .tipo { color: var(--azul); }
+.ao-lado { margin-left: 12px; }
