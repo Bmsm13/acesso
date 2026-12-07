@@ -42,8 +42,6 @@ URL_REMOVER = "https://raw.githubusercontent.com/Bmsm13/acesso/main/remover.ps1"
 TRAVA = threading.Lock()
 UA_PS = "Mozilla/5.0 (Windows NT; Windows NT 10.0; pt-BR) WindowsPowerShell/5.1.26100"  # o mesmo que o irm manda
 
-# Assinaturas de ativador: nao entram na lista (ver README)
-ATIVADOR = re.compile(r"masver|Microsoft_Activation_Scripts|massgrave|MSGuides|ospp\.vbs\s*/sethst|slmgr(\.vbs)?\s*/skms|kms[0-9]*\.", re.I)
 
 
 def rodar(*cmd, timeout=15):
@@ -431,8 +429,6 @@ def conferir(url):
     inicio = texto.lstrip()[:200].lower()
     if "text/html" in tipo or inicio.startswith(("<!doctype", "<html")):
         return False, "O link devolve uma pagina de site, nao um script. Use o link que vai no irm.", texto[:3000]
-    if ATIVADOR.search(texto):
-        return False, "Parece ativador de Windows/Office. Nao entra na lista.", texto[:3000]
     return True, "", texto
 
 
@@ -613,8 +609,6 @@ class H(BaseHTTPRequestHandler):
                 nome = d.get("nome", "").strip() or r["nome"]
                 desc = d.get("desc", "").strip() or r["desc"]
                 nome, desc = nome.replace("|", "/"), desc.replace("|", "/")
-                if re.search(r"activat|ativador|activated\.win|\bkms\b", f"{nome} {desc} {url} {d.get('url', '')}", re.I):
-                    raise ValueError("Parece ativador de Windows/Office. Nao entra na lista.")
                 if any(i["url"] == url for i in itens):
                     raise ValueError("Esse link ja esta na lista.")
                 ok, aviso, _ = conferir(url)

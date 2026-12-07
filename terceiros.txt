@@ -2,6 +2,6 @@
 # Uma linha por script:   Nome | o que faz | url que o irm baixa
 # Linha com # no comeco e ignorada. A ordem aqui e a numeracao no menu.
 # Para acrescentar: python3 painel/painel.py (tela em http://127.0.0.1:8790) ou ./terceiro.sh "Nome" "o que faz" "url"   (confere a url, grava, commita e envia)
-# Ativador de Windows/Office (MAS, MSGuides etc.) NAO entra aqui.
+# O que entra aqui e decisao de quem mantem o kit: o painel so confere se o link e script e se responde.
 
 WinUtil (Chris Titus) | programas, ajustes, atualizacoes, debloat | https://christitus.com/win
