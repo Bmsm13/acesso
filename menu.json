@@ -39,7 +39,7 @@
     {
       "tipo": "submenu",
       "nome": "Agente (IA)",
-      "desc": "agente de IA no terminal.",
+      "desc": "",
       "itens": [
         {
           "tipo": "interno",
