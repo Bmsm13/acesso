@@ -98,14 +98,28 @@ export default {
     if (url.pathname === '/tg' && req.method === 'POST') return telegram(req, env);
     if ((req.method === 'GET' || req.method === 'DELETE') && req.headers.get('authorization')) {
       if (!igual(req.headers.get('authorization'), `Bearer ${env.PAINEL_TOKEN}`)) return new Response('nao\n', { status: 403 });
+      // a chave vai no corpo/cabecalho: a rota bmsm.uk/aviso nao casa com ?query (da 522)
       if (req.method === 'DELETE') {   // o painel apaga um registro (ex.: relatorio velho)
-        // a chave vai no corpo: a rota bmsm.uk/aviso nao casa com ?query (da 522)
         const chave = String((await req.json().catch(() => ({}))).chave || '');
+        if (chave.startsWith('r2:relatorios/')) { await env.RELATORIOS.delete(chave.slice(3)); return new Response('apagado\n'); }
         if (!/^(rel|login|ip):/.test(chave)) return new Response('chave invalida\n', { status: 400 });
         await loja(env).apagar(chave);
         return new Response('apagado\n');
       }
-      return Response.json(await loja(env).todos());
+      const um = req.headers.get('x-chave') || '';
+      if (um.startsWith('r2:relatorios/')) {   // texto de um relatorio
+        const o = await env.RELATORIOS.get(um.slice(3));
+        return o ? new Response(o.body, { headers: { 'content-type': 'text/plain; charset=utf-8' } }) : new Response('nao achei\n', { status: 404 });
+      }
+      // lista: pedidos e PCs prontos (Durable Object) + relatorios (R2, sem o texto)
+      const rels = [];
+      let cur;
+      do {
+        const l = await env.RELATORIOS.list({ prefix: 'relatorios/', cursor: cur, include: ['customMetadata'] });
+        for (const o of l.objects) rels.push({ tipo: 'relatorio', chave: `r2:${o.key}`, tamanho: o.size, ...(o.customMetadata || {}) });
+        cur = l.truncated ? l.cursor : undefined;
+      } while (cur);
+      return Response.json([...(await loja(env).todos()), ...rels]);
     }
     if (req.method !== 'POST') return new Response('ok\n');
     if (await excedeu(req)) return new Response('muitos pedidos, espere 1 minuto\n', { status: 429 });
@@ -119,7 +133,12 @@ export default {
       const texto = String(d.texto ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').slice(0, 60000);
       if (!pc || !texto) return new Response('relatorio vazio\n', { status: 400 });
       const quando = new Date().toISOString();
-      await loja(env).guardar(`rel:${pc}:${quando}`, { chave: `rel:${pc}:${quando}`, tipo: 'relatorio', pc, usuario: usuario.split('\\').pop(), texto, quando });
+      // um arquivo por relatorio no R2 privado bmsm-relatorios: relatorios/<PC>/<data>.txt
+      const nomePc = pc.replace(/[^A-Za-z0-9._-]/g, '_');
+      await env.RELATORIOS.put(`relatorios/${nomePc}/${quando}.txt`, texto, {
+        httpMetadata: { contentType: 'text/plain; charset=utf-8' },
+        customMetadata: { pc, usuario: usuario.split('\\').pop(), quando },
+      });
       return new Response('guardado\n');
     }
     let texto, botao = null;

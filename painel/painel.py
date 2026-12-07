@@ -617,10 +617,15 @@ class H(BaseHTTPRequestHandler):
             if rota == "/api/menu":
                 return self.json(200, {"menu": MENU.ler(), "scripts": MENU.scripts()})
             if rota == "/api/relatorios":
+                _aviso["quando"] = 0.0 if q.get("fresco") else _aviso["quando"]
                 return self.json(200, relatorios())
             if rota == "/api/relatorios/ver":
                 do_aviso()
                 r = next((p | {"chave": chave_rel(p)} for p in _aviso["dados"] if p.get("tipo") == "relatorio" and chave_rel(p) == q.get("chave")), None)
+                if r and r["chave"].startswith("r2:"):   # o texto mora no R2: pede ao worker
+                    token = next(l.split("=", 1)[1].strip() for l in AVISO_ENV.read_text().splitlines() if l.startswith("PAINEL_TOKEN="))
+                    req = urllib.request.Request(AVISO_URL, headers={"Authorization": f"Bearer {token}", "x-chave": r["chave"], "User-Agent": "bmsm-kit"})
+                    r["texto"] = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "replace")
                 return self.json(200 if r else 404, r or {"erro": "relatorio nao encontrado"})
             if rota == "/api/pedidos":
                 return self.json(200, pedidos())
