@@ -382,3 +382,8 @@ a.btn { text-decoration: none; display: inline-block; }
 .interruptor .chave { flex: none; }
 .interruptor.desligado { opacity: .5; cursor: default; }
 .filtro-ias { margin: 0 14px 10px; }
+
+/* senha do Windows na ficha: campo + [ver] [copiar] na mesma linha */
+.campo-senha { display: flex; align-items: flex-end; gap: 6px; }
+.campo-senha .campo { flex: 1; }
+.campo-senha .btn { margin-bottom: 10px; }

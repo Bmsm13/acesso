@@ -15,6 +15,7 @@ export type Cliente = {
   apelido: string;
   usuario: string;
   telefone: string;
+  senha: string;          // senha do Windows (tela bloqueada), so neste PC
   notas: string;
   historico: { quando: string; texto: string }[];
   usuario_origem: string;

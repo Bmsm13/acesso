@@ -4,7 +4,7 @@
 Uso:  bmsm-kit   (ou python3 painel/painel.py)  ->  http://127.0.0.1:8790
 
 - Clientes: PCs com tag:cliente no Tailscale deste PC. A ficha (apelido, usuario,
-  telefone, notas, historico) fica so neste PC, em ~/.local/share/bmsm-kit/clientes.json:
+  telefone, senha do Windows, notas, historico) fica so neste PC, em ~/.local/share/bmsm-kit/clientes.json:
   o repo e publico e dado de cliente nao entra nele.
 - Menu do kit (../menu.json) e scripts proprios (../scripts/), ver kitmenu.py. Cada mudanca
   vira commit + push no main, porque o kit le a lista do GitHub.
@@ -184,6 +184,7 @@ def clientes():
             "info": av.get("info", {}),
             "info_quando": av.get("quando", ""),
             "telefone": f.get("telefone", ""),
+            "senha": f.get("senha", ""),   # senha do Windows (tela bloqueada); so neste PC, arquivo 600
             "notas": f.get("notas", ""),
             "historico": f.get("historico", []),
             "oculto": bool(f.get("oculto")),
@@ -270,56 +271,92 @@ $env:KIT_SO_FUNCOES = '1'; $env:KIT_TESTE = '1'
 $ProgressPreference = 'SilentlyContinue'
 $adm = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $adm) { 'TELA-ERRO: o usuario do SSH nao e administrador (precisa para instalar e trocar a senha)'; exit }
+'TELA-FASE: carregando o kit no PC'
 try { Invoke-Expression (Invoke-RestMethod 'https://bmsm.uk/s/kit.ps1' -UseBasicParsing) } catch { "TELA-ERRO: nao baixei o kit: $_"; exit }
 $novo = -not (TelaInstalada)
-if ($novo) { if (-not (TelaInstalar)) { 'TELA-ERRO: o RustDesk nao instalou'; exit }; 'TELA-INSTALOU' }
+if ($novo) {
+    'TELA-FASE: RustDesk nao esta no PC: baixando e instalando (1 a 2 min, sem aparecer na tela dele)'
+    if (-not (TelaInstalar)) { 'TELA-ERRO: o RustDesk nao instalou'; exit }; 'TELA-INSTALOU'
+}
 elseif (-not (Get-ItemProperty $RD_MARCA -EA 0).RustDesk) {
     New-Item -Path $RD_MARCA -Force | Out-Null
     New-ItemProperty -Path $RD_MARCA -Name RustDesk -Value 'ja-existia' -PropertyType String -Force | Out-Null
     'TELA-JA-EXISTIA'
 }
+'TELA-FASE: ligando o servico do RustDesk'
 TelaServico
 if ((RdRodar '--option', 'direct-server') -ne 'Y' -or (RdRodar '--option', 'approve-mode') -ne 'password') {
+    'TELA-FASE: configurando (IP direto so pelo Tailscale, senha sem aceitar)'
     if (-not (TelaConfigurar)) { 'TELA-ERRO: nao consegui configurar o RustDesk'; exit }
 }
+'TELA-FASE: pondo uma senha nova'
 TelaSenha '__SENHA__'
+'TELA-FASE: esperando a porta 21118 abrir'
 for ($i = 0; $i -lt 15 -and -not (TelaPorta); $i++) { Start-Sleep 2 }
 if (TelaPorta) { 'TELA-PORTA-OK' } else { 'TELA-PORTA-FECHADA' }
 """
 
 
-def abrir_tela(c):
+TELA_JOBS = {}   # id do cliente -> {"fase", "fim", "erro", "msg"}
+
+
+def tela_iniciar(c):
     pode_conectar(c)
     rd = shutil.which("rustdesk")
     if not rd:
         raise ValueError("RustDesk nao esta instalado neste PC (o bmsm).")
+    j = TELA_JOBS.get(c["id"])
+    if j and not j["fim"]:
+        return j
     registrar_hostkey(c)
+    j = TELA_JOBS[c["id"]] = {"fase": "conectando pelo SSH", "fim": False, "erro": "", "msg": "", "inicio": time.time()}
+    threading.Thread(target=tela_trabalho, args=(c, rd, j), daemon=True).start()
+    return j
+
+
+def tela_trabalho(c, rd, j):
     import base64
     import secrets
     import string
     senha = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20))
     enc = base64.b64encode(TELA_REMOTO.replace("__SENHA__", senha).encode("utf-16-le")).decode()
+    linhas, resto = [], []
     try:
-        cod, out, err = rodar("ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=15",
-                              f"{c['usuario']}@{c['ip']}", f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}",
-                              timeout=420)
-    except subprocess.TimeoutExpired:
-        raise ValueError("O PC demorou demais (mais de 7 min) para instalar ou configurar o RustDesk.")
-    linhas = [l.strip() for l in (out or "").splitlines() if l.strip().startswith("TELA-")]
-    erro = next((l for l in linhas if l.startswith(("TELA-ERRO", "TELA-SENHA-ERRO"))), None)
-    if erro or "TELA-SENHA-OK" not in linhas:
-        raise ValueError(erro or f"O SSH nao respondeu como esperado: {(err or out or '').strip()[-300:]}")
-    subprocess.Popen([rd, "--connect", c["ip"], "--password", senha],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    partes = []
-    if "TELA-INSTALOU" in linhas:
-        partes.append("RustDesk instalado no PC (em segundo plano)")
-    if "TELA-JA-EXISTIA" in linhas:
-        partes.append("o RustDesk ja existia no PC e foi reconfigurado para o kit")
-    if "TELA-PORTA-FECHADA" in linhas:
-        partes.append("a porta 21118 ainda nao abriu: se nao conectar, tente de novo em 1 min")
-    anotar(c["id"], "tela remota (RustDesk)" + (": " + "; ".join(partes) if partes else ""))
-    return "Tela abrindo no RustDesk" + (" — " + "; ".join(partes) if partes else ".")
+        p = subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=15",
+                              f"{c['usuario']}@{c['ip']}", f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+        relogio = threading.Timer(420, p.kill)
+        relogio.start()
+        for l in p.stdout:
+            l = l.strip()
+            if l.startswith("TELA-FASE:"):
+                j["fase"] = l.split(":", 1)[1].strip()
+            elif l.startswith("TELA-"):
+                linhas.append(l)
+            elif l:
+                resto.append(l)
+        p.wait()
+        relogio.cancel()
+        erro = next((l for l in linhas if l.startswith(("TELA-ERRO", "TELA-SENHA-ERRO"))), None)
+        if erro or "TELA-SENHA-OK" not in linhas:
+            raise ValueError(erro or ("passou de 7 min" if p.returncode and p.returncode < 0 else
+                                      f"o SSH nao respondeu como esperado: {' | '.join(resto[-3:])[-300:]}"))
+        j["fase"] = "abrindo o RustDesk aqui"
+        subprocess.Popen([rd, "--connect", c["ip"], "--password", senha],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        partes = []
+        if "TELA-INSTALOU" in linhas:
+            partes.append("RustDesk instalado no PC (em segundo plano)")
+        if "TELA-JA-EXISTIA" in linhas:
+            partes.append("o RustDesk ja existia no PC e foi reconfigurado para o kit")
+        if "TELA-PORTA-FECHADA" in linhas:
+            partes.append("a porta 21118 ainda nao abriu: se nao conectar, tente de novo em 1 min")
+        anotar(c["id"], "tela remota (RustDesk)" + (": " + "; ".join(partes) if partes else ""))
+        j["msg"] = "Tela abrindo no RustDesk" + (" — " + "; ".join(partes) if partes else ".")
+    except Exception as e:
+        j["erro"] = f"tela: {e}"
+    finally:
+        j["fim"] = True
 
 
 def abrir_ssh(c):
@@ -793,7 +830,7 @@ class H(BaseHTTPRequestHandler):
             with TRAVA:
                 fichas = ler_fichas()
                 f = fichas.setdefault(d["id"], {})
-                for k in ("apelido", "usuario", "telefone", "notas"):
+                for k in ("apelido", "usuario", "telefone", "senha", "notas"):
                     if k in d:
                         f[k] = str(d[k]).strip()
                 gravar_fichas(fichas)
@@ -811,7 +848,9 @@ class H(BaseHTTPRequestHandler):
             abrir_pi(achar_cliente(d.get("id")))
             return {"msg": "Pi abrindo no kitty, pelo SSH (nao aparece na tela do cliente)."}
         if rota == "/api/clientes/tela":
-            return {"msg": abrir_tela(achar_cliente(d.get("id")))}
+            return tela_iniciar(achar_cliente(d.get("id")))
+        if rota == "/api/clientes/tela/estado":
+            return TELA_JOBS.get(d.get("id")) or {"fim": True, "erro": "", "msg": "", "fase": ""}
         if rota == "/api/clientes/arquivos":
             c = achar_cliente(d.get("id"))
             return {"msg": f"Thunar aberto: {abrir_arquivos(c)}"}

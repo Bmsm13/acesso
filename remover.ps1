@@ -63,14 +63,14 @@ $rd = 'C:\Program Files\RustDesk\rustdesk.exe'
 $marca = (Get-ItemProperty 'HKLM:\SOFTWARE\bmsm-kit' -EA 0).RustDesk
 Remove-NetFirewallRule -Name bmsm-rustdesk
 if ((Test-Path $rd) -and $marca -eq 'instalado-pelo-kit') {
-    Start-Process $rd -ArgumentList '--uninstall' -Wait
+    $p = Start-Process $rd -ArgumentList '--uninstall' -PassThru; [void]$p.WaitForExit(120000)   # -Wait espera os filhos e trava
     for ($i = 0; $i -lt 30 -and (Test-Path $rd); $i++) { Start-Sleep 2 }
     Desinstala 'RustDesk*'
     L 'rustdesk removido'
 } elseif ((Test-Path $rd) -and $marca -eq 'ja-existia') {
     $padrao = [ordered]@{ 'direct-server' = 'N'; 'whitelist' = ','; 'approve-mode' = 'password-click';
                           'verification-method' = 'use-both-passwords'; 'enable-lan-discovery' = 'Y'; 'custom-rendezvous-server' = '' }
-    foreach ($k in $padrao.Keys) { Start-Process $rd -ArgumentList '--option', $k, "`"$($padrao[$k])`"" -Wait -WindowStyle Hidden }
+    foreach ($k in $padrao.Keys) { $p = Start-Process $rd -ArgumentList '--option', $k, "`"$($padrao[$k])`"" -PassThru -WindowStyle Hidden; [void]$p.WaitForExit(60000) }
     L 'rustdesk de antes: opcoes do kit desfeitas'
 }
 Remove-Item 'HKLM:\SOFTWARE\bmsm-kit' -Recurse -Force

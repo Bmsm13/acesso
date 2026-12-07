@@ -149,11 +149,29 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
 
 function Ficha({ c, recarregar, rels }: { c: Cliente; recarregar: () => Promise<void>; rels: Relatorio[] }) {
   const acao = useAcao();
-  const { copiar } = useConsole();
-  const [f, setF] = useState({ apelido: c.apelido, usuario: c.usuario, telefone: c.telefone, notas: c.notas });
+  const { copiar, log } = useConsole();
+  const [f, setF] = useState({ apelido: c.apelido, usuario: c.usuario, telefone: c.telefone, senha: c.senha ?? '', notas: c.notas });
+  const [verSenha, setVerSenha] = useState(false);
   const [nota, setNota] = useState('');
   const [remover, setRemover] = useState(false);
-  const mudou = f.apelido !== c.apelido || f.usuario !== c.usuario || f.telefone !== c.telefone || f.notas !== c.notas;
+  const [tela, setTela] = useState('');   // fase da tela remota em andamento ('' = parada)
+  type EstadoTela = { fase: string; fim: boolean; erro: string; msg: string };
+  const abrirTela = async () => {
+    if (tela) return;
+    const r = await acao(() => enviar<EstadoTela>('/api/clientes/tela', { id: c.id }), () => '');
+    if (!r) return;
+    let fase = '';
+    setTela('conectando');
+    log(`tela ${c.apelido || c.host}: conectando pelo SSH`, 'info');
+    for (;;) {
+      await new Promise(ok => setTimeout(ok, 1200));
+      let e: EstadoTela;
+      try { e = await enviar<EstadoTela>('/api/clientes/tela/estado', { id: c.id }); } catch { continue; }
+      if (e.fase && e.fase !== fase) { fase = e.fase; setTela(fase.split(':')[0]); log(`tela ${c.apelido || c.host}: ${fase}`, 'info'); }
+      if (e.fim) { setTela(''); if (e.erro) log(e.erro, 'erro'); else if (e.msg) log(e.msg); return; }
+    }
+  };
+  const mudou = f.apelido !== c.apelido || f.usuario !== c.usuario || f.telefone !== c.telefone || f.senha !== (c.senha ?? '') || f.notas !== c.notas;
   const ssh = f.usuario ? `ssh ${f.usuario}@${c.ip}` : '';
   const nome = c.apelido || c.host;
 
@@ -183,7 +201,7 @@ function Ficha({ c, recarregar, rels }: { c: Cliente; recarregar: () => Promise<
           onClick={() => acao(() => enviar('/api/clientes/ssh', { id: c.id }))}>abrir ssh</Botao>
         <Botao disabled={!c.online || !c.usuario || mudou}
           title="vê e mexe na mesma tela do cliente (RustDesk pelo Tailscale). Se faltar, instala pelo SSH sem aparecer nada; senha nova a cada conexão, sem precisar aceitar"
-          onClick={() => acao(() => enviar('/api/clientes/tela', { id: c.id }))}>tela</Botao>
+          onClick={abrirTela}>{tela ? `tela… ${tela}` : 'tela'}</Botao>
         <Botao disabled={!c.online || !c.usuario || mudou} title="abre o Thunar no disco do PC (SFTP)"
           onClick={() => acao(() => enviar('/api/clientes/arquivos', { id: c.id }))}>arquivos</Botao>
         <Botao disabled={!c.online || !c.usuario || mudou} title="Pi no PC do cliente pelo SSH: não aparece na tela dele; instala se faltar"
@@ -215,7 +233,15 @@ function Ficha({ c, recarregar, rels }: { c: Cliente; recarregar: () => Promise<
         <Campo rotulo="apelido" placeholder={c.host} value={f.apelido} onChange={e => setF({ ...f, apelido: e.target.value })} />
         <Campo rotulo={`usuário do windows${c.usuario_origem && f.usuario === c.usuario ? ' · ' + c.usuario_origem : ''}`} placeholder="vem sozinho do acesso.ps1" value={f.usuario} onChange={e => setF({ ...f, usuario: e.target.value })} />
       </div>
-      <Campo rotulo="telefone" value={f.telefone} onChange={e => setF({ ...f, telefone: e.target.value })} />
+      <div className="grade-2">
+        <Campo rotulo="telefone" value={f.telefone} onChange={e => setF({ ...f, telefone: e.target.value })} />
+        <div className="campo-senha">
+          <Campo rotulo="senha do windows (tela bloqueada)" type={verSenha ? 'text' : 'password'} autoComplete="off"
+            placeholder="só neste PC" value={f.senha} onChange={e => setF({ ...f, senha: e.target.value })} />
+          <Botao mini onClick={() => setVerSenha(v => !v)}>{verSenha ? 'esconder' : 'ver'}</Botao>
+          <Botao mini disabled={!f.senha} onClick={() => navigator.clipboard.writeText(f.senha).then(() => log('senha copiada', 'info'))}>copiar</Botao>
+        </div>
+      </div>
       <Area rotulo="notas" value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} />
       <div className="acoes"><Botao tipo={mudou ? 'pri' : 'normal'} disabled={!mudou} onClick={salvar}>salvar ficha</Botao></div>
 

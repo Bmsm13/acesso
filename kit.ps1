@@ -556,9 +556,11 @@ function PiRemover {
 $RD = 'C:\Program Files\RustDesk\rustdesk.exe'
 $RD_MARCA = 'HKLM:\SOFTWARE\bmsm-kit'
 function RdRodar([string[]]$a) {
-    # rustdesk.exe e programa de janela: sem Start-Process -Wait o PowerShell nao espera ele terminar
+    # rustdesk.exe e programa de janela: o PowerShell nao espera sozinho. NUNCA Start-Process -Wait: ele espera
+    # tambem os filhos, e o RustDesk deixa o servico e a bandeja rodando para sempre (travava aqui). Espera so ele.
     $o = "$env:TEMP\rd-saida.txt"
-    $p = Start-Process $RD -ArgumentList $a -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $o
+    $p = Start-Process $RD -ArgumentList $a -PassThru -WindowStyle Hidden -RedirectStandardOutput $o
+    if (-not $p.WaitForExit(60000)) { try { $p.Kill() } catch {} }
     $s = (Get-Content $o -Raw -EA 0); Remove-Item $o -Force -EA 0
     return "$s".Trim()
 }
@@ -570,6 +572,9 @@ function SenhaAleatoria($n = 24) {
 function TelaInstalada { Test-Path $RD }
 function TelaInstalar {
     if (TelaInstalada) { return $true }
+    # marca ANTES de instalar: se cair no meio, o remover ainda sabe que foi o kit que pos
+    New-Item -Path $RD_MARCA -Force | Out-Null
+    New-ItemProperty -Path $RD_MARCA -Name RustDesk -Value 'instalado-pelo-kit' -PropertyType String -Force | Out-Null
     Write-Host '  Baixando o RustDesk (versao mais nova, GitHub oficial)...' -ForegroundColor Cyan
     try {
         $rel = Invoke-RestMethod 'https://api.github.com/repos/rustdesk/rustdesk/releases/latest' -UseBasicParsing -TimeoutSec 60
@@ -577,7 +582,8 @@ function TelaInstalar {
         $exe = "$env:TEMP\$($a.name)"
         BaixarArquivo $a.browser_download_url $exe "RustDesk $($rel.tag_name)"
         Write-Host '  instalando (sem janelas)...' -ForegroundColor DarkGray
-        Start-Process $exe -ArgumentList '--silent-install' -Wait
+        $p = Start-Process $exe -ArgumentList '--silent-install' -PassThru   # sem -Wait: ver RdRodar
+        [void]$p.WaitForExit(240000)
         for ($i = 0; $i -lt 60 -and -not (TelaInstalada); $i++) { Start-Sleep 2 }
         Remove-Item $exe -Force -EA 0
     } catch { Aviso "  Download direto falhou: $($_.Exception.Message)" }
@@ -586,10 +592,7 @@ function TelaInstalar {
         winget install --id RustDesk.RustDesk -e --silent --accept-source-agreements --accept-package-agreements | Out-Host
         $global:LASTEXITCODE = 0
     }
-    if (-not (TelaInstalada)) { return $false }
-    New-Item -Path $RD_MARCA -Force | Out-Null
-    New-ItemProperty -Path $RD_MARCA -Name RustDesk -Value 'instalado-pelo-kit' -PropertyType String -Force | Out-Null
-    return $true
+    return [bool](TelaInstalada)
 }
 function TelaServico {
     if (-not (Get-Service RustDesk -ErrorAction SilentlyContinue)) { RdRodar '--install-service' | Out-Null }
