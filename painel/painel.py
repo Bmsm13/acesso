@@ -353,8 +353,14 @@ def baixar(url, limite=400_000):
 
 
 def extrair_url(texto):
+    """Acha o link no que foi colado. Aceita sem https:// (github.com/x/y, irm bmsm.uk/s/kit.ps1 | iex)."""
     m = re.search(r"https?://[^\s\"'|)]+", texto or "")
-    return m.group(0) if m else None
+    if m:
+        return m.group(0)
+    for parte in re.split(r"[\s\"'|()]+", texto or ""):
+        if re.match(r"^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/\S*)?$", parte, re.I) and not re.match(r"^[\w.-]+\.(ps1|cmd|bat|exe)$", parte, re.I):
+            return "https://" + parte
+    return None
 
 
 def gh_api(caminho, cru=False):
@@ -379,7 +385,7 @@ def resolver(texto):
     url = extrair_url(texto)
     if not url:
         raise ValueError("Nao achei um link.")
-    m = re.match(r"https?://github\.com/([^/\s]+)/([^/\s#?]+)(?:/(?:blob|raw)/([^/]+)/(\S+))?", url)
+    m = re.match(r"https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+)(?:/(?:blob|raw)/([^/]+)/(\S+))?", url)
     if not m:
         partes = [p for p in re.sub(r"^https?://", "", url).split("?")[0].split("/") if p]
         nome = partes[0] if len(partes) == 1 else f"{partes[-1]} ({partes[0]})"
