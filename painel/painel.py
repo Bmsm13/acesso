@@ -120,10 +120,14 @@ def do_aviso():
     return {p["ip"]: p for p in _aviso["dados"] if p.get("tipo", "pronto") == "pronto" and p.get("ip")}
 
 
+def chave_rel(p):
+    return p.get("chave") or f"rel:{p['pc']}:{p['quando']}"
+
+
 def relatorios():
     """Relatorios do diagnostico do kit (sem o texto, para a lista)."""
     do_aviso()
-    return sorted(({k: v for k, v in p.items() if k != "texto"} | {"tamanho": len(p.get("texto", ""))}
+    return sorted(({k: v for k, v in p.items() if k != "texto"} | {"tamanho": len(p.get("texto", "")), "chave": chave_rel(p)}
                    for p in _aviso["dados"] if p.get("tipo") == "relatorio"), key=lambda p: p["quando"], reverse=True)
 
 
@@ -615,7 +619,7 @@ class H(BaseHTTPRequestHandler):
                 return self.json(200, relatorios())
             if rota == "/api/relatorios/ver":
                 do_aviso()
-                r = next((p for p in _aviso["dados"] if p.get("chave") == q.get("chave")), None)
+                r = next((p | {"chave": chave_rel(p)} for p in _aviso["dados"] if p.get("tipo") == "relatorio" and chave_rel(p) == q.get("chave")), None)
                 return self.json(200 if r else 404, r or {"erro": "relatorio nao encontrado"})
             if rota == "/api/pedidos":
                 return self.json(200, pedidos())
