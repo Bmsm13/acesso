@@ -16,6 +16,9 @@ export class PCs extends DurableObject {
   async todos() {
     return [...(await this.ctx.storage.list()).values()];
   }
+  async apagar(chave) {
+    await this.ctx.storage.delete(chave);
+  }
 }
 const loja = env => env.PCS.get(env.PCS.idFromName('pcs'));
 
@@ -110,6 +113,9 @@ export default {
       if (!/^https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9]+$/.test(link))
         return new Response('link invalido\n', { status: 400 });
       texto = `🔑 ${pc} quer entrar no Tailscale\nUsuario: ${usuario}\n\nToque no botao e depois em Connect.`;
+      // pedido pendente: o painel local mostra com [aprovar] ate o "pronto" chegar
+      try { await loja(env).guardar(`login:${pc}`, { tipo: 'login', pc, usuario: usuario.split('\\').pop(), link, quando: new Date().toISOString() }); }
+      catch (e) { console.log('guardar login falhou', e); }
       botao = { inline_keyboard: [[{ text: '✅ Aprovar acesso', url: link }]] };
     } else if (d.tipo === 'pronto') {
       const nome = usuario.split('\\').pop();
@@ -119,7 +125,10 @@ export default {
       const guardado = (d.info && typeof d.info === 'object') ? Object.fromEntries(Object.entries(d.info).slice(0, 25)
         .map(([k, v]) => [limpa(k, 30), limpa(v, 150)])) : {};
       // se guardar falhar, o aviso no Telegram sai do mesmo jeito
-      try { await loja(env).guardar(`ip:${ip}`, { pc, usuario: nome, ip, info: guardado, quando: new Date().toISOString() }); }
+      try {
+        await loja(env).guardar(`ip:${ip}`, { tipo: 'pronto', pc, usuario: nome, ip, info: guardado, quando: new Date().toISOString() });
+        await loja(env).apagar(`login:${pc}`);
+      }
       catch (e) { console.log('guardar falhou', e); }
       texto = `🟢 ${pc} conectado\nIP Tailscale: ${ip}\n\n${info || 'Usuario: ' + usuario}\n\nssh "${nome}@${ip}"`;
     } else if (d.tipo === 'erro') {

@@ -4,8 +4,11 @@ import { useAcao, useConsole } from '../console';
 import type { Cliente } from '../tipos';
 import { Area, Botao, Cabecalho, Campo, Estado, Modal } from '../ui';
 
+type Pedido = { pc: string; usuario: string; link: string; quando: string; minutos: number; expirado: boolean };
+
 export default function Clientes({ aoContar }: { aoContar: (online: number, total: number) => void }) {
   const [lista, setLista] = useState<Cliente[] | null>(null);
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [erro, setErro] = useState('');
   const [filtro, setFiltro] = useState('');
   const [ocultos, setOcultos] = useState(false);
@@ -14,6 +17,7 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
 
   const carregar = useCallback(async () => {
     try {
+      pegar<Pedido[]>('/api/pedidos').then(setPedidos, () => {});
       const l = await pegar<Cliente[]>('/api/clientes');
       setLista(l);
       setErro('');
@@ -62,6 +66,22 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
       <Cabecalho comando="clientes" descricao="PCs que rodaram o acesso, vistos pelo Tailscale deste computador">
         <Botao onClick={carregar}>atualizar</Botao>
       </Cabecalho>
+
+      {pedidos.length > 0 && (
+        <div className="pedidos">
+          {pedidos.map(p => (
+            <div key={p.pc + p.quando} className={`pedido ${p.expirado ? 'velho' : ''}`}>
+              <div>
+                <b>{p.pc}</b> <span className="mudo">({p.usuario})</span> pediu acesso há {p.minutos} min
+                <div className="mudo">{p.expirado
+                  ? 'passou de 15 min: o acesso.ps1 desistiu. Peça para rodar de novo.'
+                  : 'o acesso.ps1 está esperando: aprove e depois clique em Connect. O PC aparece na lista em seguida.'}</div>
+              </div>
+              {!p.expirado && <a className="btn pri" href={p.link} target="_blank" rel="noreferrer">aprovar</a>}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="dividido">
         <div>

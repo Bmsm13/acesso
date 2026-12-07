@@ -364,3 +364,10 @@ a { color: var(--azul); }
 .modos-ia .opcao.sel { border-color: var(--verde); background: var(--verde-fundo); }
 .modos-ia .opcao > span { display: grid; gap: 2px; }
 .modos-ia .desligada-opcao { opacity: .45; cursor: default; }
+
+.pedidos { display: grid; gap: 8px; margin-bottom: 16px; }
+.pedido { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 14px; border: 1px solid var(--ambar); background: rgba(227, 179, 65, 0.06); }
+.pedido b { color: var(--ambar); }
+.pedido.velho { border-color: var(--linha-forte); background: none; opacity: .7; }
+.pedido.velho b { color: var(--tx); }
+a.btn { text-decoration: none; display: inline-block; }

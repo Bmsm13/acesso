@@ -105,18 +105,32 @@ _aviso = {"quando": 0.0, "dados": {}, "erro": ""}
 def do_aviso():
     """ip -> {usuario, pc, info, quando}: o ultimo 'pronto' de cada PC, guardado pelo worker do bmsm.uk/aviso.
     Cache de 60 s; sem token ou sem rede devolve o que tinha."""
-    if time.time() - _aviso["quando"] < 60:
-        return _aviso["dados"]
+    if time.time() - _aviso["quando"] < 15:
+        return {p["ip"]: p for p in _aviso["dados"] if p.get("tipo", "pronto") == "pronto" and p.get("ip")}
     _aviso["quando"] = time.time()
     try:
         token = next(l.split("=", 1)[1].strip() for l in AVISO_ENV.read_text().splitlines() if l.startswith("PAINEL_TOKEN="))
         req = urllib.request.Request(AVISO_URL, headers={"Authorization": f"Bearer {token}", "User-Agent": "bmsm-kit"})
         with urllib.request.urlopen(req, timeout=10) as r:
-            _aviso["dados"] = {p["ip"]: p for p in json.loads(r.read())}
+            _aviso["dados"] = json.loads(r.read())
         _aviso["erro"] = ""
     except Exception as e:
         _aviso["erro"] = str(e) or e.__class__.__name__
-    return _aviso["dados"]
+    return {p["ip"]: p for p in _aviso["dados"] if p.get("tipo", "pronto") == "pronto" and p.get("ip")}
+
+
+def pedidos():
+    """Pedidos de acesso ainda nao aprovados (o acesso.ps1 espera ate 15 min pela aprovacao)."""
+    do_aviso()
+    agora_ = dt.datetime.now(dt.timezone.utc)
+    out = []
+    for p in _aviso["dados"]:
+        if p.get("tipo") != "login":
+            continue
+        idade = (agora_ - dt.datetime.fromisoformat(p["quando"].replace("Z", "+00:00"))).total_seconds()
+        if idade < 30 * 60:
+            out.append({**p, "minutos": int(idade // 60), "expirado": idade > 15 * 60})
+    return sorted(out, key=lambda p: p["quando"], reverse=True)
 
 
 def clientes():
@@ -539,7 +553,7 @@ def config():
     do_aviso()
     n = len(_aviso["dados"])
     item("Dados do acesso.ps1 (bmsm.uk/aviso)", not _aviso["erro"],
-         _aviso["erro"] or f"{n} PC(s) com dados guardados. Chega a cada vez que alguem roda o acesso.")
+         _aviso["erro"] or f"{n} registro(s) guardados (PCs prontos e pedidos de acesso). Chega a cada vez que alguem roda o acesso.")
     item("Fichas dos clientes", True, f"{FICHAS} (so neste PC, fora do repositorio)")
     return itens
 
@@ -581,6 +595,8 @@ class H(BaseHTTPRequestHandler):
             q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
             if rota == "/api/menu":
                 return self.json(200, {"menu": MENU.ler(), "scripts": MENU.scripts()})
+            if rota == "/api/pedidos":
+                return self.json(200, pedidos())
             if rota == "/api/scripts":
                 return self.json(200, MENU.scripts())
             if rota == "/api/scripts/ler":
