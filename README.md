@@ -26,4 +26,8 @@ Trabalho), limpeza segura (temporários, Windows Update; lixeira só com confirm
 licença (estado do Windows/Office, chave OEM da placa ou chave comprada) e reparos (DISM/SFC,
 rede, fila de impressão, chkdsk, ponto de restauração).
 
+Opção 7, **scripts de terceiros**: lista lida na hora de `terceiros.txt` (`Nome | o que faz | url`),
+numerada na ordem do arquivo; pede confirmação e mostra a url antes de rodar como administrador.
+Para acrescentar: `./terceiro.sh "Nome" "o que faz" "url"` (aceita o `irm ... | iex` inteiro).
+
 Não tem ativador: nada aqui contorna licença.

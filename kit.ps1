@@ -250,8 +250,38 @@ function Reparos {
     Pausa
 }
 
+# ---------------------------------------------------------------- 7
+# Lista em terceiros.txt (no mesmo repo): uma linha por script, "Nome | descricao | url do irm".
+# Para acrescentar: ./terceiro.sh "Nome" "descricao" "url"  (ou pedir ao Claude).
+$URL_TERCEIROS = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/terceiros.txt'
+function Terceiros {
+    while ($true) {
+        Passo 'Scripts de terceiros'
+        try { $txt = Invoke-RestMethod "$URL_TERCEIROS`?$(Get-Random)" -UseBasicParsing }
+        catch { Aviso "Nao consegui baixar a lista: $($_.Exception.Message)"; Pausa; return }
+        $itens = @($txt -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object {
+            $c = $_ -split '\|' | ForEach-Object { $_.Trim() }
+            if ($c.Count -ge 3 -and $c[2] -match '^https?://') { [pscustomobject]@{ Nome = $c[0]; Desc = $c[1]; Url = $c[2] } }
+        })
+        if (-not $itens) { Aviso 'Lista vazia.'; Pausa; return }
+        for ($n = 0; $n -lt $itens.Count; $n++) {
+            Write-Host (' {0,2}  {1}' -f ($n + 1), $itens[$n].Nome)
+            Write-Host ('      {0}' -f $itens[$n].Desc) -ForegroundColor DarkGray
+        }
+        Write-Host '  0  Voltar'
+        if ($TESTE) { return }
+        $o = Read-Host 'Opcao'
+        if ($o -eq '0' -or -not $o) { return }
+        $i = 0
+        if (-not [int]::TryParse($o, [ref]$i) -or $i -lt 1 -or $i -gt $itens.Count) { continue }
+        $it = $itens[$i - 1]
+        Aviso "Vai rodar COMO ADMINISTRADOR o script de: $($it.Url)"
+        if (Sim "Rodar '$($it.Nome)'?") { JanelaNova $it.Url; Pausa }
+    }
+}
+
 # ---------------------------------------------------------------- teste
-if ($TESTE) { Diagnostico; Licenca; return }
+if ($TESTE) { Diagnostico; Licenca; Terceiros; return }
 
 # ---------------------------------------------------------------- menu
 while ($true) {
@@ -265,6 +295,7 @@ while ($true) {
     Write-Host ' 4  Limpeza segura'
     Write-Host ' 5  Licenca do Windows e do Office'
     Write-Host ' 6  Reparos (SFC/DISM, rede, impressora, restauracao)'
+    Write-Host ' 7  Scripts de terceiros (lista que cresce sozinha)'
     Write-Host ' 0  Sair'
     Write-Host '===========================================' -ForegroundColor Cyan
     switch (Read-Host 'Opcao') {
@@ -274,6 +305,7 @@ while ($true) {
         '4' { Limpeza }
         '5' { Licenca }
         '6' { Reparos }
+        '7' { Terceiros }
         '0' { return }
     }
 }
