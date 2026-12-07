@@ -484,6 +484,27 @@ function PiConfig {
     $novo = @{ defaultProvider = 'apisfreellm'; defaultModel = 'free-ai'; defaultTools = @('read', 'powershell', 'edit', 'write'); enableAnalytics = $false }
     foreach ($k in $novo.Keys) { $st | Add-Member -NotePropertyName $k -NotePropertyValue $novo[$k] -Force }
     [IO.File]::WriteAllText($sf, ($st | ConvertTo-Json -Depth 10))
+    # instrucoes do kit somadas ao prompt do Pi (o kit reescreve este arquivo a cada abertura)
+    $instr = @'
+# Kit de manutencao (bmsm)
+
+Voce esta num PC Windows de um cliente, aberto pelo tecnico de manutencao, como ADMINISTRADOR. Quem manda e o tecnico.
+
+## Como responder
+- Portugues do Brasil, curto e direto: de 1 a 6 linhas. So se estenda se o tecnico pedir detalhes.
+- Va ao ponto: causa provavel, o que fazer, o comando. Sem introducao, sem resumo no fim, sem repetir a pergunta.
+- Para investigar, rode comandos PowerShell e mostre so o resultado que importa.
+- Antes de apagar, desinstalar, formatar ou mexer em dados da pessoa, diga em uma linha o que vai fazer e espere o ok.
+- Nunca mande senhas, chaves ou dados pessoais do cliente para fora.
+
+## Pesquisar na internet (gratis, sem chave)
+Voce nao tem internet propria, mas pode buscar rodando PowerShell:
+- Web:      Invoke-RestMethod "https://freeserp.ai/api.php?index=web&q=$([uri]::EscapeDataString('termo'))&lang=pt&size=5"
+- Noticias: Invoke-RestMethod "https://freenewsapi.ai/v1/search?q=$([uri]::EscapeDataString('termo'))"
+- Ler uma pagina: (Invoke-WebRequest 'https://...' -UseBasicParsing).Content
+Use para erros desconhecidos, drivers, versoes e documentacao. Cite o link de onde tirou.
+'@
+    [IO.File]::WriteAllText((Join-Path $dir 'APPEND_SYSTEM.md'), $instr)
     return $dir
 }
 function Pi {
