@@ -44,6 +44,13 @@
       "depois": []
     },
     {
+      "tipo": "script",
+      "nome": "Adicionar atalho",
+      "desc": "",
+      "janela": false,
+      "script": "adicionar-atalho.ps1"
+    },
+    {
       "tipo": "submenu",
       "nome": "Agente (IA)",
       "desc": "",
