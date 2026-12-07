@@ -107,3 +107,16 @@ export function Alertas({ lista }: { lista: string[] }) {
     </ul>
   );
 }
+
+// Chave liga/desliga (o mesmo padrao em todo o painel, no lugar de caixinha de marcar)
+export function Interruptor({ ligado, mudar, children, disabled, className = '' }: {
+  ligado: boolean; mudar: (v: boolean) => void; children?: ReactNode; disabled?: boolean; className?: string;
+}) {
+  return (
+    <label className={`interruptor ${disabled ? 'desligado' : ''} ${className}`}>
+      <button type="button" className={`chave ${ligado ? 'ligada' : ''}`} role="switch" aria-checked={ligado} disabled={disabled}
+        onClick={() => mudar(!ligado)}><span /></button>
+      {children && <span>{children}</span>}
+    </label>
+  );
+}

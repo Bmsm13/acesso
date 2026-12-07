@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { enviar, pegar } from '../api';
 import { useAcao, useConsole } from '../console';
 import type { IA, ItemConfig, ListaIAs } from '../tipos';
-import { Botao, Campo, Cabecalho, Confirmar, Estado, Modal, Secao } from '../ui';
+import { Botao, Campo, Cabecalho, Confirmar, Estado, Interruptor, Modal, Secao } from '../ui';
 
 export default function Config() {
   const acao = useAcao();
@@ -120,7 +120,7 @@ function IAs() {
       <p className="ajuda">Usadas para analisar e corrigir scripts (telas menu do kit e scripts). Só informam e propõem: quem decide é você.
         Chaves ficam só neste PC, em ~/.local/share/bmsm-kit/ias.json (600), e nunca voltam inteiras para a tela.
         A lista traz sozinha todo modelo do Claude em cada conta logada do Claude Code e os modelos do LiteLLM das contas 1 e 2 (o painel liga o LiteLLM quando precisa). A chave liga/desliga escolhe quais aparecem na hora de analisar; + ia cadastra outras (com chave), que dá para excluir.</p>
-      <label className="marca filtro-ias"><input type="checkbox" checked={soLigadas} onChange={e => setSoLigadas(e.target.checked)} /> mostrar só as ligadas ({l.ias.filter(i => i.ativa).length} de {l.ias.length})</label>
+      <Interruptor className="filtro-ias" ligado={soLigadas} mudar={setSoLigadas}>mostrar só as ligadas ({l.ias.filter(i => i.ativa).length} de {l.ias.length})</Interruptor>
       <table className="tabela">
         <thead><tr><th className="col-liga">usar</th><th>nome</th><th>modelo</th><th>teste</th><th className="col-acoes" /></tr></thead>
         {grupos.map(g => (

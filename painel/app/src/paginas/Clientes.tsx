@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { enviar, pegar, quando } from '../api';
 import { useAcao, useConsole } from '../console';
 import type { Cliente } from '../tipos';
-import { Area, Botao, Cabecalho, Campo, Confirmar, Estado, Modal } from '../ui';
+import { Area, Botao, Cabecalho, Campo, Confirmar, Estado, Interruptor, Modal } from '../ui';
 
 type Relatorio = { chave: string; pc: string; usuario: string; quando: string; tamanho: number };
 
@@ -113,9 +113,7 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
           <div className="barra-filtro">
             <input ref={busca} className="busca" placeholder="/ buscar nome, usuário, ip, nota" value={filtro} onChange={e => setFiltro(e.target.value)} spellCheck={false} />
             {nOcultos > 0 && (
-              <label className="marca">
-                <input type="checkbox" checked={ocultos} onChange={e => setOcultos(e.target.checked)} /> ocultos ({nOcultos})
-              </label>
+              <Interruptor ligado={ocultos} mudar={setOcultos}>mostrar ocultos ({nOcultos})</Interruptor>
             )}
           </div>
           <table className="tabela clicavel">

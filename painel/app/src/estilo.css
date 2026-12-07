@@ -377,3 +377,8 @@ a.btn { text-decoration: none; display: inline-block; }
 .rel-linha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .rel-acoes { margin-left: auto; display: flex; gap: 4px; }
 .opcoes-readme .opcao, .modos-ia .opcao { flex-direction: row; }
+
+.interruptor { flex-direction: row; display: inline-flex; align-items: center; gap: 10px; color: var(--tx); font-size: 13px; cursor: pointer; margin: 4px 0; }
+.interruptor .chave { flex: none; }
+.interruptor.desligado { opacity: .5; cursor: default; }
+.filtro-ias { margin: 0 14px 10px; }

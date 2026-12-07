@@ -4,7 +4,7 @@ import { useAcao, useConsole } from '../console';
 import { ChatIA, PainelIA } from '../ia';
 import { TesteWindows } from '../teste';
 import type { ItemMenu, MenuKit as Menu, Passo, Resolvido, ScriptProprio } from '../tipos';
-import { Alertas, Botao, Cabecalho, Campo, Confirmar, Modal, Secao } from '../ui';
+import { Alertas, Botao, Cabecalho, Campo, Confirmar, Interruptor, Modal, Secao } from '../ui';
 
 type Caminho = number[];   // indices ate o item: [2] = 3o da raiz, [5, 0] = 1o do submenu que e o 6o
 
@@ -254,7 +254,7 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
       </header>
       <Campo rotulo="nome no menu" value={it.nome} onChange={e => mudar({ nome: e.target.value })} />
       {it.tipo !== 'interno' && <Campo rotulo="descrição (aparece embaixo do nome)" value={it.desc ?? ''} onChange={e => mudar({ desc: e.target.value })} />}
-      <label className="marca"><input type="checkbox" checked={!!it.oculto} onChange={e => mudar({ oculto: e.target.checked || undefined })} /> esconder do menu</label>
+      <Interruptor ligado={!!it.oculto} mudar={v => mudar({ oculto: v || undefined })}>esconder do menu</Interruptor>
 
       {it.tipo === 'interno' && (
         <>
@@ -271,7 +271,7 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
           <p className="ajuda">Cole o link do repositório no GitHub: o painel acha sozinho o comando irm no README dele. Também vale o link direto do script ou o irm inteiro.</p>
           <Fonte passo={{ nome: it.nome, url: it.url, script: it.script }} scripts={scripts}
             mudar={p => mudar({ url: p.url || undefined, script: p.script || undefined, ...(it.nome === 'novo script' && p.nome ? { nome: p.nome } : {}) })} />
-          <label className="marca"><input type="checkbox" checked={!!it.janela} onChange={e => mudar({ janela: e.target.checked || undefined })} /> abrir em outra janela (para programas com tela própria, como o WinUtil)</label>
+          <Interruptor ligado={!!it.janela} mudar={v => mudar({ janela: v || undefined })}>abrir em outra janela (para programas com tela própria, como o WinUtil)</Interruptor>
           {!(it.url || it.script) && <>
             <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>criar script com ia</Botao></div>
             <ChatIA aberto={chat} fechar={() => setChat(false)} titulo={it.nome} botaoUsar="salvar como script meu"
