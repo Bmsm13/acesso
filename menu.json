@@ -74,6 +74,13 @@
           "desc": "ativa o Windows e o Office",
           "url": "https://get.activated.win",
           "janela": false
+        },
+        {
+          "tipo": "script",
+          "nome": "MASS ALTERNATIVO",
+          "desc": "cópia do MAS + um script do MSGuides + um .exe",
+          "url": "https://get.activated.win",
+          "janela": false
         }
       ]
     }
