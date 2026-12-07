@@ -40,5 +40,6 @@ jobs:
           $err = Get-Content "$env:RUNNER_TEMP\erro.txt" -ErrorAction SilentlyContinue
           if ($err) { '=== ERROS ==='; $err }
           if (-not $fim) { $p.Kill(); '=== PAROU: passou de 10 minutos ==='; exit 1 }
+          $p.WaitForExit()   # sem isto o PowerShell 5.1 deixa o ExitCode vazio
           "=== FIM: codigo de saida $($p.ExitCode) ==="
           exit $p.ExitCode
