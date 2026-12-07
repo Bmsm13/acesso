@@ -269,6 +269,11 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
           <Fonte passo={{ nome: it.nome, url: it.url, script: it.script }} scripts={scripts}
             mudar={p => mudar({ url: p.url || undefined, script: p.script || undefined, ...(it.nome === 'novo script' && p.nome ? { nome: p.nome } : {}) })} />
           <label className="marca"><input type="checkbox" checked={!!it.janela} onChange={e => mudar({ janela: e.target.checked || undefined })} /> abrir em outra janela (para programas com tela própria, como o WinUtil)</label>
+          {!(it.url || it.script) && <>
+            <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>criar script com ia</Botao></div>
+            <ChatIA aberto={chat} fechar={() => setChat(false)} titulo={it.nome} botaoUsar="salvar como script meu"
+              carregar={async () => ''} usar={usarChat} />
+          </>}
           {(it.url || it.script) && <>
             <h3>ia</h3>
             <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>abrir chat com ia</Botao></div>

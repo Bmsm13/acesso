@@ -52,6 +52,7 @@ export default function Scripts() {
     <>
       <Cabecalho comando="scripts" descricao="scripts seus, guardados em scripts/ no repositório e usados pelo menu do kit">
         <Botao onClick={() => setImportar(true)}>copiar de um link</Botao>
+        <Botao onClick={() => { setAb({ nome: 'novo-script.ps1', codigo: '', original: '', novo: true }); setChat(true); }}>criar com ia</Botao>
         <Botao tipo="pri" onClick={() => setAb({ nome: 'novo-script.ps1', codigo: '# o que este script faz\n', original: '', novo: true })}>novo script</Botao>
       </Cabecalho>
 

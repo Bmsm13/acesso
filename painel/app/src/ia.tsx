@@ -120,6 +120,7 @@ type Msg = { papel: 'voce' | 'ia'; texto: string; ia?: string; codigo?: string |
 
 const ATALHOS = {
   script: ['o que este script faz?', 'tem algo perigoso aqui?', 'comenta cada parte em português', 'deixa mais seguro sem mudar o que ele faz'],
+  novo: ['limpar cache e cookies do Chrome e do Edge', 'listar programas instalados e salvar na Área de Trabalho', 'resetar o Windows Update', 'instalar 7-Zip, Chrome e VLC pelo winget'],
   menu: ['explica como está o menu', 'cria um submenu "Rede" com uma sequência', 'esconde as opções que não uso', 'põe o diagnóstico para rodar depois da limpeza'],
 };
 
@@ -197,6 +198,7 @@ export function ChatIA({ aberto, fechar, titulo, carregar, botaoUsar, usar, modo
         <header>
           <h2>chat com ia · {titulo}</h2>
           <div className="chat-cab">
+            <span className="mudo">ia que responde:</span>
             <SeletorIA valor={iaId} mudar={setIa} />
             <button className="fechar" onClick={fechar}>esc</button>
           </div>
@@ -219,8 +221,8 @@ export function ChatIA({ aberto, fechar, titulo, carregar, botaoUsar, usar, modo
             <div className="chat-msgs">
               {!msgs.length && (
                 <div className="chat-vazio">
-                  <p className="mudo">{modo === 'menu' ? 'Peça em português: "cria um submenu X com o script Y, depois roda o Z". O painel confere se o menu proposto é válido antes de mostrar.' : 'Pergunte sobre o script ou peça mudanças.'} A IA só propõe: cada mudança aparece com [aplicar], e nada vale até você clicar em "{botaoUsar ?? 'usar'}".</p>
-                  <div className="atalhos-chat">{ATALHOS[modo].map(a => <button key={a} onClick={() => mandar(a)}>{a}</button>)}</div>
+                  <p className="mudo">{modo === 'script' && original === '' ? 'Script novo: descreva o que ele deve fazer (ex.: "um script que limpa o cache do Chrome"). A IA escreve em PowerShell, comentado em português, e você ajusta conversando. Escolha a IA no alto, à direita.' : modo === 'menu' ? 'Peça em português: "cria um submenu X com o script Y, depois roda o Z". O painel confere se o menu proposto é válido antes de mostrar.' : 'Pergunte sobre o script ou peça mudanças.'} A IA só propõe: cada mudança aparece com [aplicar], e nada vale até você clicar em "{botaoUsar ?? 'usar'}".</p>
+                  <div className="atalhos-chat">{ATALHOS[modo === 'script' && original === '' ? 'novo' : modo].map(a => <button key={a} onClick={() => mandar(a)}>{a}</button>)}</div>
                 </div>
               )}
               {msgs.map((m, i) => (

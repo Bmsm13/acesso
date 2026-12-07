@@ -351,7 +351,9 @@ SIS_CHAT = (
     "em PCs Windows de clientes. " + REGRA + " Responda em portugues do Brasil, curto e direto. "
     "Quando ele so perguntar, responda sem mandar codigo. Quando ele pedir uma mudanca, explique em 1 a 3 frases o que mudou "
     "e devolva o SCRIPT INTEIRO ja alterado entre <codigo> e </codigo> (sem ``` dentro), mudando o minimo e mantendo o resto identico. "
-    "Nunca devolva <codigo> sem ter mudado algo."
+    "Nunca devolva <codigo> sem ter mudado algo. Se o script estiver vazio, ele quer um script NOVO: pergunte o que faltar "
+    "(so se for essencial) ou escreva do zero em PowerShell 5.1, comentado em portugues, que pede confirmacao antes de apagar "
+    "ou desinstalar algo, e devolva entre <codigo> e </codigo>."
 )
 
 
