@@ -105,7 +105,8 @@ function IAs() {
   return (
     <Secao titulo="ias" extra={<Botao mini onClick={() => setForm({ tipo: 'claude-code', nome: '', modelo: 'haiku', conta: l.contas.find(c => c.logado)?.dir })}>+ ia</Botao>}>
       <p className="ajuda">Usadas para analisar e corrigir scripts (telas menu do kit e scripts). Só informam e propõem: quem decide é você.
-        Chaves ficam só neste PC, em ~/.local/share/bmsm-kit/ias.json (600), e nunca voltam inteiras para a tela.</p>
+        Chaves ficam só neste PC, em ~/.local/share/bmsm-kit/ias.json (600), e nunca voltam inteiras para a tela.
+        Toda conta do Claude Code logada neste PC aparece sozinha (automática); as contas 1 e 2 ficam de fora porque não usam o Claude.</p>
       <table className="tabela">
         <thead><tr><th>nome</th><th>tipo</th><th>modelo</th><th /></tr></thead>
         <tbody>
@@ -118,8 +119,10 @@ function IAs() {
               <td className="acoes-linha">
                 <Botao mini disabled={testando === i.id} onClick={() => testar(i.id)}>{testando === i.id ? 'testando...' : 'testar'}</Botao>
                 {i.id !== l.padrao && <Botao mini onClick={async () => pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/padrao', { id: i.id })))}>padrão</Botao>}
-                <Botao mini onClick={() => setForm({ ...i, chave: '' })}>editar</Botao>
-                <Botao mini tipo="perigo" onClick={() => setTirar(i)}>tirar</Botao>
+                {i.auto ? <span className="mudo ao-lado">automática</span> : <>
+                  <Botao mini onClick={() => setForm({ ...i, chave: '' })}>editar</Botao>
+                  <Botao mini tipo="perigo" onClick={() => setTirar(i)}>tirar</Botao>
+                </>}
               </td>
             </tr>
           ))}

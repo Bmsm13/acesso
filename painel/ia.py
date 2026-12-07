@@ -49,9 +49,19 @@ def contas_claude():
     return out
 
 
+def automaticas():
+    """Toda conta do Claude Code logada neste PC vira uma IA pronta, sem cadastrar (id 'cc:<pasta>')."""
+    if not shutil.which("claude"):
+        return []
+    return [{"id": f"cc:{Path(c['dir']).name}", "nome": "Claude (" + re.sub(r"conta(\d)", r"conta \1", c["nome"]) + ")", "tipo": "claude-code",
+             "conta": c["dir"], "modelo": "haiku", "auto": True} for c in contas_claude() if c["logado"]]
+
+
 def listar():
     d = _ler()
+    cadastradas = {i.get("conta") for i in d["ias"] if i["tipo"] == "claude-code"}
     ias = [{**i, "chave": ("..." + i["chave"][-4:]) if i.get("chave") else ""} for i in d["ias"]]
+    ias += [a for a in automaticas() if a["conta"] not in cadastradas]
     return {"padrao": d.get("padrao", ""), "ias": ias, "contas": contas_claude(), "tem_claude": bool(shutil.which("claude"))}
 
 
@@ -99,7 +109,7 @@ def remover(iid):
 
 def padrao(iid):
     d = _ler()
-    if not any(i["id"] == iid for i in d["ias"]):
+    if not any(i["id"] == iid for i in d["ias"] + automaticas()):
         raise LookupError("IA nao encontrada")
     d["padrao"] = iid
     _gravar(d)
@@ -108,7 +118,7 @@ def padrao(iid):
 def _escolher(iid=None):
     d = _ler()
     iid = iid or d.get("padrao")
-    ia = next((i for i in d["ias"] if i["id"] == iid), None)
+    ia = next((i for i in d["ias"] + automaticas() if i["id"] == iid), None)
     if not ia:
         raise ValueError("Nenhuma IA cadastrada. Cadastre uma em config.")
     return ia
