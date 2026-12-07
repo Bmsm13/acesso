@@ -49,11 +49,39 @@ def contas_claude():
     return out
 
 
+def caixas():
+    """Contas 1 e 2: nao usam o Claude, falam com modelos de fora pelo LiteLLM local (formato Anthropic).
+    A config vale em ~/.claude-caixaN/settings.json; a chave e lida de la na hora, nunca copiada."""
+    out = []
+    for n in (1, 2):
+        try:
+            cfg = json.loads((Path.home() / f".claude-caixa{n}/settings.json").read_text())
+        except (OSError, ValueError):
+            continue
+        env = cfg.get("env", {})
+        url = env.get("ANTHROPIC_BASE_URL", "")
+        if not url:
+            continue
+        # um item por modelo que a conta oferece no /model (opus, sonnet, haiku), sem repetir
+        vistos = set()
+        for papel in ("HAIKU", "SONNET", "OPUS"):
+            modelo = env.get(f"ANTHROPIC_DEFAULT_{papel}_MODEL")
+            if not modelo or modelo in vistos:
+                continue
+            vistos.add(modelo)
+            out.append({"id": f"caixa:{n}:{modelo}", "nome": f"conta {n} · {env.get(f'ANTHROPIC_DEFAULT_{papel}_MODEL_NAME') or modelo}",
+                        "tipo": "anthropic", "url": url.rstrip("/"), "modelo": modelo, "auto": True,
+                        "chave": env.get("ANTHROPIC_AUTH_TOKEN") or env.get("ANTHROPIC_API_KEY", ""),
+                        "servico": "numes-litellm.service" if "127.0.0.1:4142" in url else ""})
+    return out
+
+
 def automaticas():
-    """Toda conta do Claude Code logada neste PC vira uma IA pronta, sem cadastrar (id 'cc:<pasta>')."""
+    """Toda conta do Claude Code logada neste PC vira uma IA pronta, sem cadastrar (id 'cc:<pasta>'),
+    e as contas 1 e 2 entram pelo LiteLLM (id 'caixa:N')."""
     if not shutil.which("claude"):
-        return []
-    return [{"id": f"cc:{Path(c['dir']).name}", "nome": "Claude (" + re.sub(r"conta(\d)", r"conta \1", c["nome"]) + ")", "tipo": "claude-code",
+        return caixas()
+    return caixas() + [{"id": f"cc:{Path(c['dir']).name}", "nome": "Claude (" + re.sub(r"conta(\d)", r"conta \1", c["nome"]) + ")", "tipo": "claude-code",
              "conta": c["dir"], "modelo": "haiku", "auto": True} for c in contas_claude() if c["logado"]]
 
 
@@ -61,7 +89,7 @@ def listar():
     d = _ler()
     cadastradas = {i.get("conta") for i in d["ias"] if i["tipo"] == "claude-code"}
     ias = [{**i, "chave": ("..." + i["chave"][-4:]) if i.get("chave") else ""} for i in d["ias"]]
-    ias += [a for a in automaticas() if a["conta"] not in cadastradas]
+    ias += [{**a, "chave": ""} for a in automaticas() if a.get("conta") not in cadastradas or a["tipo"] != "claude-code"]
     return {"padrao": d.get("padrao", ""), "ias": ias, "contas": contas_claude(), "tem_claude": bool(shutil.which("claude"))}
 
 
@@ -134,6 +162,28 @@ def _http(url, cabecalhos, corpo, timeout=180):
         raise RuntimeError(f"a API respondeu {e.code}: {e.read().decode(errors='replace')[:300]}")
 
 
+def _ligar(servico, url):
+    """O LiteLLM das contas 1 e 2 fica desligado quando ninguem usa: liga se a porta nao responde."""
+    try:
+        urllib.request.urlopen(url, timeout=2)
+        return
+    except urllib.error.HTTPError:
+        return   # respondeu (com erro de rota): esta de pe
+    except Exception:
+        pass
+    subprocess.run(["systemctl", "--user", "start", servico], capture_output=True, timeout=30)
+    for _ in range(30):
+        try:
+            urllib.request.urlopen(url, timeout=2)
+            return
+        except urllib.error.HTTPError:
+            return
+        except Exception:
+            import time
+            time.sleep(1)
+    raise RuntimeError(f"nao consegui ligar o {servico}")
+
+
 def chamar(ia, sistema, texto):
     """Manda (sistema, texto) para a IA e devolve a resposta em texto."""
     t = ia["tipo"]
@@ -157,6 +207,8 @@ def chamar(ia, sistema, texto):
             raise RuntimeError(f"Claude Code: {j.get('result')}")
         return j.get("result", "")
     if t == "anthropic":
+        if ia.get("servico"):
+            _ligar(ia["servico"], ia["url"])
         j = _http(f"{ia['url']}/v1/messages", {"x-api-key": ia.get("chave", ""), "anthropic-version": "2023-06-01"},
                   {"model": ia["modelo"], "max_tokens": 16000, "system": sistema, "messages": [{"role": "user", "content": texto}]})
         return "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
