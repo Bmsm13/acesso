@@ -127,7 +127,8 @@ jobs:
           KIT_SO_FUNCOES: '1'
           PI_OFFLINE: '1'
         run: |
-          npm install -g --ignore-scripts @earendil-works/pi-coding-agent 2>&1 | Select-Object -Last 3
+          $ErrorActionPreference = 'Continue'   # aviso do npm no stderr nao e erro
+          cmd /c "npm install -g --ignore-scripts @earendil-works/pi-coding-agent 2>&1" | Select-Object -Last 3
           . .\kit.ps1
           $dir = PiConfig
           Get-Content (Join-Path $dir 'settings.json')
@@ -136,7 +137,7 @@ jobs:
           "pi: $pi"
           & $pi --version
           try {
-            $r = & $pi -p 'Responda somente a palavra: funcionando' 2>&1 | Out-String
+            $r = cmd /c "`"$pi`" -p `"Responda somente a palavra: funcionando`" 2>&1" | Out-String
             "resposta do Pi: $r"
           } catch { "AVISO: o Pi nao respondeu: $($_.Exception.Message)" }
           $global:LASTEXITCODE = 0
