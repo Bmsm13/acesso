@@ -53,9 +53,8 @@ export default function Config() {
       {mostrarChave && <Secao titulo="chave da api do tailscale"
         extra={trocar && <Botao mini onClick={() => { setTrocar(false); setChave(''); }}>cancelar</Botao>}>
         <p className="ajuda">
-          {itemChave && !itemChave.ok && itemChave.valor.includes('...') ? 'A chave salva parou de funcionar (pode ter vencido). ' : ''}
-          Necessária para tirar um PC da rede. Crie em login.tailscale.com, Settings, Keys, Generate API key, e cole aqui.
-          Fica só neste PC, em ~/.local/share/bmsm-kit/tailscale.env (permissão 600), fora do repositório. Nunca aparece de volta na tela.
+          {itemChave && !itemChave.ok && itemChave.valor.includes('...') ? 'A chave parou de funcionar (venceu?). ' : ''}
+          Para tirar PC da rede. Crie em login.tailscale.com › Settings › Keys. Fica só neste PC.
         </p>
         <div className="linha-nota">
           <input type="password" placeholder="tskey-api-..." value={chave} onChange={e => setChave(e.target.value)}
@@ -117,9 +116,7 @@ function IAs() {
   const tipo = form?.tipo ?? 'claude-code';
   return (
     <Secao titulo="ias" extra={<Botao mini onClick={() => setForm({ tipo: 'claude-code', nome: '', modelo: 'haiku', conta: l.contas.find(c => c.logado)?.dir })}>+ ia</Botao>}>
-      <p className="ajuda">Usadas para analisar e corrigir scripts (telas menu do kit e scripts). Só informam e propõem: quem decide é você.
-        Chaves ficam só neste PC, em ~/.local/share/bmsm-kit/ias.json (600), e nunca voltam inteiras para a tela.
-        A lista traz sozinha todo modelo do Claude em cada conta logada do Claude Code e os modelos do LiteLLM das contas 1 e 2 (o painel liga o LiteLLM quando precisa). A chave liga/desliga escolhe quais aparecem na hora de analisar; + ia cadastra outras (com chave), que dá para excluir.</p>
+      <p className="ajuda">Analisam e corrigem scripts. Ligue as que quer ver na hora de escolher.</p>
       <Interruptor className="filtro-ias" ligado={soLigadas} mudar={setSoLigadas}>mostrar só as ligadas ({l.ias.filter(i => i.ativa).length} de {l.ias.length})</Interruptor>
       <table className="tabela">
         <thead><tr><th className="col-liga">usar</th><th>nome</th><th>modelo</th><th>teste</th><th className="col-acoes" /></tr></thead>
@@ -165,9 +162,9 @@ function IAs() {
                 </button>
               ))}
             </div>
-            <p className="ajuda">{tipo === 'claude-code' ? 'Sem chave: usa uma conta do Claude Code já logada aqui, pela assinatura. Contas 1 e 2 ficam de fora (não falam com a Anthropic).'
-              : tipo === 'anthropic' ? 'Chave da Anthropic (sk-ant-...) ou de serviço compatível com o formato Anthropic.'
-              : 'Qualquer serviço no formato OpenAI: OpenAI, OpenRouter, Groq, DeepSeek, Gemini, Ollama, o LiteLLM das contas 1 e 2...'}</p>
+            <p className="ajuda">{tipo === 'claude-code' ? 'Sem chave: uma conta do Claude Code já logada aqui.'
+              : tipo === 'anthropic' ? 'Chave da Anthropic (sk-ant-...).'
+              : 'OpenAI, OpenRouter, Groq, DeepSeek, Gemini, Ollama...'}</p>
             <Campo rotulo="nome" placeholder={tipo === 'claude-code' ? 'Claude (conta 4)' : 'GPT mini'} value={form.nome ?? ''} onChange={e => setForm({ ...form, nome: e.target.value })} />
             {tipo === 'claude-code' ? (
               <label className="campo"><span>conta do claude code</span>
@@ -219,7 +216,7 @@ function IAnoKit() {
   // mesmo padrao das IAs: chave liga/desliga. So um modo ligado por vez; desligar todos = "desligada".
   return (
     <Secao titulo="ia no kit" extra={<span className="mudo">publica sozinho · chega ao kit em até 5 min</span>}>
-      <p className="ajuda">A IA que o kit chama no PC do cliente quando algo dá erro de novo. Uma ligada por vez; todas desligadas, o kit só mostra o erro.</p>
+      <p className="ajuda">Ajuda quando algo dá erro no PC do cliente. Uma ligada por vez.</p>
       <table className="tabela">
         <thead><tr><th className="col-liga">usar</th><th>ia</th><th>como funciona</th></tr></thead>
         <tbody>
@@ -228,13 +225,13 @@ function IAnoKit() {
               <button className={`chave ${modo === 'apisfreellm' ? 'ligada' : ''}`} role="switch" aria-checked={modo === 'apisfreellm'} disabled={salvando}
                 onClick={() => trocar(modo === 'apisfreellm' ? 'desligada' : 'apisfreellm')}><span /></button>
             </td>
-            <td>APIsFreeLLM<div className="mudo">grátis, sem chave</div></td>
-            <td className="mudo">Quando algo dá erro de novo, o kit pergunta "pedir ajuda à IA?". Ela explica em português e pode sugerir um comando, que só roda se você disser sim. Chamada do PC do cliente, limite por IP (10 mil pedidos/dia de cada cliente). Vai só o erro e o trecho do script, sem nome do PC, usuário ou pastas pessoais.</td>
+            <td>APIsFreeLLM <span className="mudo">· grátis</span></td>
+            <td className="mudo">Explica o erro e sugere um comando; só roda se você aceitar.</td>
           </tr>
           <tr className="apagado">
             <td className="col-liga"><button className="chave" role="switch" aria-checked={false} disabled title="falta a chave de API da Anthropic"><span /></button></td>
-            <td>Claude pelo bmsm.uk<div className="mudo">com prazo</div></td>
-            <td className="mudo">Precisa de uma chave de API da Anthropic, guardada escondida no Cloudflare. Fica para quando você criar a chave.</td>
+            <td>Claude pelo bmsm.uk</td>
+            <td className="mudo">Falta a chave de API da Anthropic.</td>
           </tr>
         </tbody>
       </table>

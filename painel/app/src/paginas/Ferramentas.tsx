@@ -14,7 +14,7 @@ export default function Ferramentas() {
     <>
       <Cabecalho comando="comandos" descricao="o que mandar para o cliente colar no PowerShell" />
       <Secao titulo="comandos para o cliente">
-        <p className="ajuda">O cliente abre o PowerShell e cola. Clique na linha para copiar. O que aparece no kit se edita em <a href="#menu">menu do kit</a>.</p>
+        <p className="ajuda">Clique para copiar e mande ao cliente colar no PowerShell.</p>
         <div className="comandos">
           {COMANDOS.map(([nome, cmd]) => (
             <button key={cmd} className="cmd" onClick={() => copiar(cmd)}>

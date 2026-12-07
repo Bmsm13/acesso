@@ -268,7 +268,7 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
       {it.tipo === 'script' && (
         <>
           <h3>o que roda</h3>
-          <p className="ajuda">Cole o link do repositório no GitHub: o painel acha sozinho o comando irm no README dele. Também vale o link direto do script ou o irm inteiro.</p>
+          <p className="ajuda">Link do GitHub basta: o painel acha o comando no README.</p>
           <Fonte passo={{ nome: it.nome, url: it.url, script: it.script }} scripts={scripts}
             mudar={p => mudar({ url: p.url || undefined, script: p.script || undefined, ...(it.nome === 'novo script' && p.nome ? { nome: p.nome } : {}) })} />
           <Interruptor ligado={!!it.janela} mudar={v => mudar({ janela: v || undefined })}>abrir em outra janela (para programas com tela própria, como o WinUtil)</Interruptor>
@@ -298,7 +298,7 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
         </>
       )}
 
-      {it.tipo === 'submenu' && <p className="ajuda">Com o submenu selecionado, + link ou script / + submenu / + sequência entram dentro dele.</p>}
+      {it.tipo === 'submenu' && <p className="ajuda">Selecionado, os + entram dentro dele.</p>}
 
       {it.tipo !== 'interno' && (
         <div className="acoes"><Botao tipo="perigo" onClick={() => setConfirmar(true)}>tirar do menu</Botao></div>

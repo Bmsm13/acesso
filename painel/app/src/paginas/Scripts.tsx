@@ -92,7 +92,7 @@ export default function Scripts() {
                   if (e.key === 's' && e.ctrlKey) { e.preventDefault(); if (mudou) salvar(); }
                 }} />
             </label>
-            <p className="ajuda">O repositório é público: nunca ponha senha ou chave aqui. Ctrl+S salva.</p>
+            <p className="ajuda">Repositório público: sem senha aqui. Ctrl+S salva.</p>
             <div className="acoes">
               <Botao tipo="pri" disabled={!mudou || salvando} onClick={() => salvar()}>{salvando ? 'publicando...' : 'salvar e publicar'}</Botao>
               {ab.novo ? <Botao onClick={() => setAb(null)}>cancelar</Botao>
