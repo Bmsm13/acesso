@@ -53,7 +53,7 @@ export type MenuKit = { versao: number; itens: ItemMenu[] };
 export type ScriptProprio = { nome: string; tamanho: number; usado_em: string[] };
 
 // ------------------------------------------------ IAs
-export type IA = { id: string; auto?: boolean; nome: string; tipo: 'claude-code' | 'anthropic' | 'openai'; modelo: string; conta?: string; url?: string; chave?: string };
+export type IA = { id: string; auto?: boolean; ativa?: boolean; grupo?: string; nome: string; tipo: 'claude-code' | 'anthropic' | 'openai'; modelo: string; conta?: string; url?: string; chave?: string };
 export type ContaClaude = { dir: string; nome: string; logado: boolean };
 export type ListaIAs = { padrao: string; ias: IA[]; contas: ContaClaude[]; tem_claude: boolean };
 

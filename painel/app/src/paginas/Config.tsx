@@ -87,6 +87,7 @@ function IAs() {
   const [form, setForm] = useState<Partial<IA> | null>(null);
   const [tirar, setTirar] = useState<IA | null>(null);
   const [testando, setTestando] = useState('');
+  const [soLigadas, setSoLigadas] = useState(false);
 
   useEffect(() => { pegar<ListaIAs>('/api/ias').then(setL); }, []);
   const pos = (r?: ListaIAs) => r && setL(r);
@@ -111,39 +112,46 @@ function IAs() {
   };
 
   if (!l) return null;
+  const grupos = [...new Set(l.ias.map(i => i.grupo ?? 'cadastradas'))];
   const tipo = form?.tipo ?? 'claude-code';
   return (
     <Secao titulo="ias" extra={<Botao mini onClick={() => setForm({ tipo: 'claude-code', nome: '', modelo: 'haiku', conta: l.contas.find(c => c.logado)?.dir })}>+ ia</Botao>}>
       <p className="ajuda">Usadas para analisar e corrigir scripts (telas menu do kit e scripts). Só informam e propõem: quem decide é você.
         Chaves ficam só neste PC, em ~/.local/share/bmsm-kit/ias.json (600), e nunca voltam inteiras para a tela.
-        Aparecem sozinhas (automática): cada conta do Claude Code logada neste PC e os modelos das contas 1 e 2, pelo LiteLLM local, que o painel liga quando precisa.</p>
+        A lista traz sozinha todo modelo do Claude em cada conta logada do Claude Code e os modelos do LiteLLM das contas 1 e 2 (o painel liga o LiteLLM quando precisa). A chave liga/desliga escolhe quais aparecem na hora de analisar; + ia cadastra outras (com chave), que dá para excluir.</p>
+      <label className="marca filtro-ias"><input type="checkbox" checked={soLigadas} onChange={e => setSoLigadas(e.target.checked)} /> mostrar só as ligadas ({l.ias.filter(i => i.ativa).length} de {l.ias.length})</label>
       <table className="tabela">
-        <thead><tr><th>nome</th><th>origem</th><th>modelo</th><th>teste</th><th className="col-acoes" /></tr></thead>
-        <tbody>
-          {!l.ias.length && <tr><td colSpan={4} className="mudo">nenhuma: use + ia. O jeito sem chave é o Claude Code deste PC.</td></tr>}
-          {l.ias.map(i => (
-            <tr key={i.id}>
-              <td>
-                {i.nome}
-                <div className="selos">
-                  {i.id === l.padrao && <span className="selo executando">padrão</span>}
-                  {i.auto && <span className="selo">automática</span>}
-                </div>
-              </td>
-              <td className="mudo">{i.tipo === 'claude-code' ? `claude code · ${(l.contas.find(c => c.dir === i.conta)?.nome ?? '').replace(/conta(\d)/, 'conta $1')}` : i.url?.includes('127.0.0.1:4142') ? 'litellm local' : `${i.tipo} · ${i.url?.replace(/^https?:\/\//, '')}`}</td>
-              <td>{i.modelo}</td>
-              <td>{testando === i.id ? <span className="mudo">testando...</span> : teste[i.id] ? <Estado on={teste[i.id].ok} texto={teste[i.id].txt} /> : <span className="mudo">-</span>}</td>
-              <td className="col-acoes">
-                <div className="grade-acoes">
-                  <Botao mini disabled={testando === i.id} onClick={() => testar(i.id)}>testar</Botao>
-                  <Botao mini disabled={i.id === l.padrao} onClick={async () => pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/padrao', { id: i.id })))}>padrão</Botao>
-                  <Botao mini disabled={!!i.auto} title={i.auto ? 'automática: vem da conta, não se edita' : ''} onClick={() => setForm({ ...i, chave: '' })}>editar</Botao>
-                  <Botao mini tipo="perigo" disabled={!!i.auto} title={i.auto ? 'automática: some se a conta sair do PC' : ''} onClick={() => setTirar(i)}>tirar</Botao>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
+        <thead><tr><th className="col-liga">usar</th><th>nome</th><th>modelo</th><th>teste</th><th className="col-acoes" /></tr></thead>
+        {grupos.map(g => (
+          <tbody key={g}>
+            <tr className="grupo-linha"><td colSpan={5}>{g}</td></tr>
+            {l.ias.filter(i => (i.grupo ?? 'cadastradas') === g && (!soLigadas || i.ativa)).map(i => (
+              <tr key={i.id} className={i.ativa ? '' : 'apagado'}>
+                <td className="col-liga">
+                  <button className={`chave ${i.ativa ? 'ligada' : ''}`} role="switch" aria-checked={!!i.ativa}
+                    title={i.ativa ? 'aparece na hora de escolher' : 'escondida na hora de escolher'}
+                    onClick={async () => pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/ativar', { id: i.id, ativa: !i.ativa }), () => ''))}>
+                    <span />
+                  </button>
+                </td>
+                <td>
+                  {i.nome}
+                  {i.id === l.padrao && <div className="selos"><span className="selo executando">padrão</span></div>}
+                </td>
+                <td className="mudo">{i.modelo}</td>
+                <td>{testando === i.id ? <span className="mudo">testando...</span> : teste[i.id] ? <Estado on={teste[i.id].ok} texto={teste[i.id].txt} /> : <span className="mudo">-</span>}</td>
+                <td className="col-acoes">
+                  <div className="grade-acoes">
+                    <Botao mini disabled={testando === i.id} onClick={() => testar(i.id)}>testar</Botao>
+                    <Botao mini disabled={i.id === l.padrao || !i.ativa} title={!i.ativa ? 'ligue antes' : ''} onClick={async () => pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/padrao', { id: i.id })))}>padrão</Botao>
+                    {!i.auto && <Botao mini onClick={() => setForm({ ...i, chave: '' })}>editar</Botao>}
+                    {!i.auto && <Botao mini tipo="perigo" onClick={() => setTirar(i)}>excluir</Botao>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
       </table>
 
       <Modal titulo={form?.id ? 'editar ia' : 'nova ia'} aberto={form !== null} fechar={() => setForm(null)}>
@@ -188,7 +196,7 @@ function IAs() {
           </div>
         )}
       </Modal>
-      <Confirmar aberto={tirar !== null} titulo="tirar ia" botao="tirar" texto={<>Tirar <b>{tirar?.nome}</b> (e a chave dela, se tiver) deste PC?</>}
+      <Confirmar aberto={tirar !== null} titulo="excluir ia" botao="excluir" texto={<>Excluir <b>{tirar?.nome}</b> (e a chave dela) deste PC?</>}
         nao={() => setTirar(null)} sim={async () => { const t = tirar!; setTirar(null); pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/remover', { id: t.id }))); }} />
     </Secao>
   );

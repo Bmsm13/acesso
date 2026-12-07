@@ -702,6 +702,9 @@ class H(BaseHTTPRequestHandler):
         if rota == "/api/ias/padrao":
             ia.padrao(d.get("id"))
             return {"msg": "IA padrao trocada.", **ia.listar()}
+        if rota == "/api/ias/ativar":
+            ia.ativar(d.get("id"), bool(d.get("ativa")))
+            return {"msg": "IA ligada." if d.get("ativa") else "IA desligada.", **ia.listar()}
         if rota == "/api/ias/testar":
             return {"msg": ia.testar(d.get("id"))}
         if rota in ("/api/ia/analisar", "/api/ia/corrigir"):

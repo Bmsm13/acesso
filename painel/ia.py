@@ -49,48 +49,97 @@ def contas_claude():
     return out
 
 
-def caixas():
-    """Contas 1 e 2: nao usam o Claude, falam com modelos de fora pelo LiteLLM local (formato Anthropic).
-    A config vale em ~/.claude-caixaN/settings.json; a chave e lida de la na hora, nunca copiada."""
-    out = []
+# Modelos do Claude que o Claude Code aceita no --model (apelidos seguem a versao mais nova de cada familia)
+MODELOS_CLAUDE = [("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus"), ("claude-fable-5-2", "Fable 5.2")]
+LITELLM_YAML = Path.home() / ".config/numes/litellm.yaml"
+SO_AUDIO = re.compile(r"whisper|voz|tts|audio", re.I)
+
+
+def _litellm():
+    """O LiteLLM local que as contas 1 e 2 usam: endereco, chave (lida da config da caixa, nunca copiada),
+    nomes bonitos dos modelos e a lista de modelos do litellm.yaml."""
+    url = chave = ""
+    nomes = {}
     for n in (1, 2):
         try:
-            cfg = json.loads((Path.home() / f".claude-caixa{n}/settings.json").read_text())
+            env = json.loads((Path.home() / f".claude-caixa{n}/settings.json").read_text()).get("env", {})
         except (OSError, ValueError):
             continue
-        env = cfg.get("env", {})
-        url = env.get("ANTHROPIC_BASE_URL", "")
-        if not url:
-            continue
-        # um item por modelo que a conta oferece no /model (opus, sonnet, haiku), sem repetir
-        vistos = set()
+        url = url or env.get("ANTHROPIC_BASE_URL", "").rstrip("/")
+        chave = chave or env.get("ANTHROPIC_AUTH_TOKEN") or env.get("ANTHROPIC_API_KEY", "")
         for papel in ("HAIKU", "SONNET", "OPUS"):
-            modelo = env.get(f"ANTHROPIC_DEFAULT_{papel}_MODEL")
-            if not modelo or modelo in vistos:
+            m = env.get(f"ANTHROPIC_DEFAULT_{papel}_MODEL")
+            if m:
+                nomes.setdefault(m, env.get(f"ANTHROPIC_DEFAULT_{papel}_MODEL_NAME") or m)
+    modelos = list(nomes)
+    try:
+        for m in re.findall(r"^\s*-?\s*model_name:\s*['\"]?([^'\"\n]+)", LITELLM_YAML.read_text(), re.M):
+            m = m.strip()
+            if m != "*" and not SO_AUDIO.search(m) and m not in modelos:
+                modelos.append(m)
+    except OSError:
+        pass
+    return url, chave, nomes, modelos
+
+
+def catalogo():
+    """Tudo que da para usar sem cadastrar: cada modelo do Claude em cada conta logada do Claude Code,
+    e cada modelo do LiteLLM das contas 1 e 2. O Wesley escolhe quais ficam ativas."""
+    out = []
+    if shutil.which("claude"):
+        for c in contas_claude():
+            if not c["logado"]:
                 continue
-            vistos.add(modelo)
-            out.append({"id": f"caixa:{n}:{modelo}", "nome": f"conta {n} · {env.get(f'ANTHROPIC_DEFAULT_{papel}_MODEL_NAME') or modelo}",
-                        "tipo": "anthropic", "url": url.rstrip("/"), "modelo": modelo, "auto": True,
-                        "chave": env.get("ANTHROPIC_AUTH_TOKEN") or env.get("ANTHROPIC_API_KEY", ""),
+            conta = re.sub(r"conta(\d)", r"conta \1", c["nome"])
+            for m, nome in MODELOS_CLAUDE:
+                out.append({"id": f"cc:{Path(c['dir']).name}:{m}", "nome": f"Claude {nome} · {conta}", "tipo": "claude-code",
+                            "conta": c["dir"], "modelo": m, "auto": True, "grupo": f"claude code · {conta}"})
+    url, chave, nomes, modelos = _litellm()
+    if url:
+        for m in modelos:
+            out.append({"id": f"llm:{m}", "nome": nomes.get(m, m), "tipo": "anthropic", "url": url, "modelo": m, "chave": chave,
+                        "auto": True, "grupo": "contas 1 e 2 · litellm local",
                         "servico": "numes-litellm.service" if "127.0.0.1:4142" in url else ""})
     return out
 
 
-def automaticas():
-    """Toda conta do Claude Code logada neste PC vira uma IA pronta, sem cadastrar (id 'cc:<pasta>'),
-    e as contas 1 e 2 entram pelo LiteLLM (id 'caixa:N')."""
-    if not shutil.which("claude"):
-        return caixas()
-    return caixas() + [{"id": f"cc:{Path(c['dir']).name}", "nome": "Claude (" + re.sub(r"conta(\d)", r"conta \1", c["nome"]) + ")", "tipo": "claude-code",
-             "conta": c["dir"], "modelo": "haiku", "auto": True} for c in contas_claude() if c["logado"]]
+def _todas(d):
+    return d["ias"] + catalogo()
+
+
+def _ativa(d, i):
+    # cadastradas: ativas salvo se desligadas; do catalogo: so as que o Wesley ligou
+    return not i.get("desligada") if not i.get("auto") else i["id"] in d.get("ativas", [])
 
 
 def listar():
     d = _ler()
-    cadastradas = {i.get("conta") for i in d["ias"] if i["tipo"] == "claude-code"}
-    ias = [{**i, "chave": ("..." + i["chave"][-4:]) if i.get("chave") else ""} for i in d["ias"]]
-    ias += [{**a, "chave": ""} for a in automaticas() if a.get("conta") not in cadastradas or a["tipo"] != "claude-code"]
+    ias = [{**i, "chave": ("..." + i["chave"][-4:]) if i.get("chave") and not i.get("auto") else "",
+            "grupo": i.get("grupo", "cadastradas"), "ativa": _ativa(d, i)} for i in _todas(d)]
     return {"padrao": d.get("padrao", ""), "ias": ias, "contas": contas_claude(), "tem_claude": bool(shutil.which("claude"))}
+
+
+def ativar(iid, ligar):
+    d = _ler()
+    ia = next((i for i in _todas(d) if i["id"] == iid), None)
+    if not ia:
+        raise LookupError("IA nao encontrada")
+    if ia.get("auto"):
+        at = set(d.get("ativas", []))
+        at.add(iid) if ligar else at.discard(iid)
+        d["ativas"] = sorted(at)
+    else:
+        for i in d["ias"]:
+            if i["id"] == iid:
+                i.pop("desligada", None) if ligar else i.update(desligada=True)
+    if not ligar and d.get("padrao") == iid:      # a padrao tem de estar ligada: passa para outra
+        outra = next((i for i in _todas(d) if i["id"] != iid and _ativa(d, i)), None)
+        d["padrao"] = outra["id"] if outra else ""
+    if ligar and not d.get("padrao"):
+        d["padrao"] = iid
+    if iid.startswith(("cc:", "llm:")):
+        d["ativas"] = sorted(set(d.get("ativas", [])) | {iid})
+    _gravar(d)
 
 
 def salvar(ia):
@@ -137,7 +186,7 @@ def remover(iid):
 
 def padrao(iid):
     d = _ler()
-    if not any(i["id"] == iid for i in d["ias"] + automaticas()):
+    if not any(i["id"] == iid for i in _todas(d)):
         raise LookupError("IA nao encontrada")
     d["padrao"] = iid
     _gravar(d)
@@ -146,7 +195,7 @@ def padrao(iid):
 def _escolher(iid=None):
     d = _ler()
     iid = iid or d.get("padrao")
-    ia = next((i for i in d["ias"] + automaticas() if i["id"] == iid), None)
+    ia = next((i for i in _todas(d) if i["id"] == iid), None)
     if not ia:
         raise ValueError("Nenhuma IA cadastrada. Cadastre uma em config.")
     return ia

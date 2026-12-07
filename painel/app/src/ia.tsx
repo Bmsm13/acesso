@@ -14,10 +14,10 @@ export function useIAs() {
 export function SeletorIA({ valor, mudar }: { valor: string; mudar: (id: string) => void }) {
   const l = useIAs();
   if (!l) return null;
-  if (!l.ias.length) return <span className="mudo">nenhuma IA cadastrada: config &gt; ias</span>;
+  if (!l.ias.some(i => i.ativa)) return <span className="mudo">nenhuma IA ligada: config &gt; ias</span>;
   return (
     <select className="seletor" value={valor || l.padrao} onChange={e => mudar(e.target.value)}>
-      {l.ias.map(i => <option key={i.id} value={i.id}>{i.nome}{i.id === l.padrao ? ' (padrão)' : ''}</option>)}
+      {l.ias.filter(i => i.ativa).map(i => <option key={i.id} value={i.id}>{i.nome}{i.id === l.padrao ? ' (padrão)' : ''}</option>)}
     </select>
   );
 }
