@@ -99,7 +99,8 @@ export default {
     if ((req.method === 'GET' || req.method === 'DELETE') && req.headers.get('authorization')) {
       if (!igual(req.headers.get('authorization'), `Bearer ${env.PAINEL_TOKEN}`)) return new Response('nao\n', { status: 403 });
       if (req.method === 'DELETE') {   // o painel apaga um registro (ex.: relatorio velho)
-        const chave = url.searchParams.get('chave') || '';
+        // a chave vai no corpo: a rota bmsm.uk/aviso nao casa com ?query (da 522)
+        const chave = String((await req.json().catch(() => ({}))).chave || '');
         if (!/^(rel|login|ip):/.test(chave)) return new Response('chave invalida\n', { status: 400 });
         await loja(env).apagar(chave);
         return new Response('apagado\n');

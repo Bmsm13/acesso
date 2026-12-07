@@ -133,8 +133,9 @@ def relatorios():
 
 def apagar_aviso(chave):
     token = next(l.split("=", 1)[1].strip() for l in AVISO_ENV.read_text().splitlines() if l.startswith("PAINEL_TOKEN="))
-    req = urllib.request.Request(f"{AVISO_URL}?chave={urllib.parse.quote(chave)}", method="DELETE",
-                                 headers={"Authorization": f"Bearer {token}", "User-Agent": "bmsm-kit"})
+    # a chave vai no corpo: a rota do worker nao casa com ?query (Cloudflare responde 522)
+    req = urllib.request.Request(AVISO_URL, method="DELETE", data=json.dumps({"chave": chave}).encode(),
+                                 headers={"Authorization": f"Bearer {token}", "User-Agent": "bmsm-kit", "Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=10).read()
     _aviso["quando"] = 0.0   # proxima leitura busca de novo
 
