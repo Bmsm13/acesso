@@ -380,7 +380,7 @@ function Reparos {
 }
 
 # ---------------------------------------------------------------- Pi (agente de IA no terminal)
-# Instala pelo instalador oficial (pi.dev/install.ps1, interativo: abre numa janela propria), configura o
+# Instala sozinho (Node.js portatil + npm, sem perguntas), configura o
 # provedor gratis APIsFreeLLM como padrao e abre o Pi numa janela nova, como ADMINISTRADOR (decisao do Wesley:
 # ele comanda o Pi). Atencao: o Pi NAO pede aprovacao antes de cada comando. Telemetria do Pi ja vem desligada
 # (enableAnalytics false); PI_OFFLINE=1 corta as consultas de versao/catalogo ao pi.dev.
@@ -394,14 +394,48 @@ function AchaPi {
     if ($c) { return $c.Source }
     return $null
 }
-function InstaladorPi {
-    $codigo = Baixar 'https://pi.dev/install.ps1'
-    if ($null -eq $codigo) { return $false }
-    $arq = Join-Path $env:TEMP 'pi-install.ps1'
-    Set-Content -Path $arq -Value $codigo -Encoding UTF8
-    Start-Process powershell -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$arq`""
-    Remove-Item $arq -Force -EA 0
-    return $true
+# Instala sem perguntar nada: Node.js portatil (nodejs.org, em %LOCALAPPDATA%\pi-node, sem instalador)
+# quando nao ha Node 22.19+, e o Pi pelo npm (o jeito alternativo que o proprio manual do Pi documenta).
+function NodeVersao {
+    $n = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $n) { return $null }
+    try { return [version]((& $n.Source --version) -replace '^v', '') } catch { return $null }
+}
+function PiInstalar {
+    $minimo = [version]'22.19.0'
+    AtualizaPath
+    $v = NodeVersao
+    if (-not $v -or $v -lt $minimo) {
+        Write-Host "Node.js $(if ($v) { "$v e antigo" } else { 'nao encontrado' }): baixando o Node 22 portatil (nodejs.org)..."
+        $idx = Invoke-RestMethod 'https://nodejs.org/dist/index.json' -UseBasicParsing -TimeoutSec 60
+        $rel = $idx | Where-Object { $_.version -like 'v22.*' -and $_.files -contains 'win-x64-zip' } | Select-Object -First 1
+        if (-not $rel) { Aviso 'Nao achei o Node 22 no nodejs.org.'; return $false }
+        $base = Join-Path $env:LOCALAPPDATA 'pi-node'
+        $zip = Join-Path $env:TEMP "node-$($rel.version).zip"
+        $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest "https://nodejs.org/dist/$($rel.version)/node-$($rel.version)-win-x64.zip" -OutFile $zip -UseBasicParsing
+        $ProgressPreference = $old
+        if (Test-Path $base) { Remove-Item $base -Recurse -Force -EA 0 }
+        New-Item -ItemType Directory -Path $base -Force | Out-Null
+        Expand-Archive $zip -DestinationPath $base -Force
+        Remove-Item $zip -Force -EA 0
+        Rename-Item (Get-ChildItem $base -Directory | Select-Object -First 1).FullName 'current'
+        $dir = Join-Path $base 'current'
+        $up = [Environment]::GetEnvironmentVariable('Path', 'User')
+        if (($up -split ';') -notcontains $dir) { [Environment]::SetEnvironmentVariable('Path', ((@($dir) + ($up -split ';' | Where-Object { $_ })) -join ';'), 'User') }
+        AtualizaPath
+        Ok "Node.js $($rel.version) pronto em $dir"
+    } else { Write-Host "Node.js $v ja serve." }
+    # pasta global do npm (onde fica o pi.cmd) no PATH do usuario
+    $npmGlobal = Join-Path $env:APPDATA 'npm'
+    New-Item -ItemType Directory -Path $npmGlobal -Force | Out-Null
+    $up = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (($up -split ';') -notcontains $npmGlobal) { [Environment]::SetEnvironmentVariable('Path', ((($up -split ';' | Where-Object { $_ }) + $npmGlobal) -join ';'), 'User') }
+    AtualizaPath
+    Write-Host 'Instalando o Pi (npm, 1 a 2 minutos)...'
+    cmd /c "npm install -g --ignore-scripts --no-fund --no-audit --loglevel=error @earendil-works/pi-coding-agent 2>&1" | Out-Host
+    $global:LASTEXITCODE = 0
+    return [bool](AchaPi)
 }
 function PiConfig {
     $dir = if ($env:PI_CODING_AGENT_DIR) { $env:PI_CODING_AGENT_DIR } else { Join-Path $env:USERPROFILE '.pi\agent' }
@@ -429,12 +463,9 @@ function Pi {
     Passo 'Pi (agente de IA no terminal)'
     $pi = AchaPi
     if (-not $pi) {
-        Write-Host 'O Pi nao esta instalado neste PC.'
-        if (-not (Sim 'Instalar agora pelo instalador oficial (pi.dev)?')) { return }
-        Aviso 'Vai abrir a janela do instalador. Nela: Enter para instalar; se perguntar do Node.js, Enter (sim).'
-        if (-not (InstaladorPi)) { return }
+        Write-Host 'O Pi nao esta neste PC: instalando sozinho (Node.js + Pi), sem perguntas.'
+        if (-not (PiInstalar)) { Aviso 'O Pi nao instalou. Veja as mensagens acima.'; return }
         $pi = AchaPi
-        if (-not $pi) { Aviso 'O Pi nao apareceu depois da instalacao. Veja a janela do instalador e tente de novo.'; return }
     }
     $dir = PiConfig
     Ok "Pi pronto ($pi), com o modelo gratis free-ai (APIsFreeLLM) como padrao. Configuracao em $dir"
@@ -445,23 +476,23 @@ function Pi {
     if ($wt) { Start-Process $wt.Source -ArgumentList "powershell -NoExit -ExecutionPolicy Bypass -Command `"$cmd`"" }
     else { Start-Process powershell -ArgumentList "-NoExit -ExecutionPolicy Bypass -Command `"$cmd`"" }
 }
+# Tira tudo o que o kit pos: o Pi, as conversas e configuracao dele (~\.pi) e o Node.js portatil do Pi.
+# Uma pergunta so. Node.js que ja existia no PC (instalado de outro jeito) nao e mexido.
 function PiRemover {
     Passo 'Remover o Pi deste PC'
-    if (AchaPi) {
-        Aviso 'Vai abrir a janela do instalador oficial. Nela, aperte  u  (Uninstall Pi).'
-        if (-not (Sim 'Continuar?')) { return }
-        InstaladorPi | Out-Null
-    } else { Write-Host 'O Pi nao esta instalado.' }
     $dados = Join-Path $env:USERPROFILE '.pi'
-    if ((Test-Path $dados) -and (Sim "Apagar tambem as conversas e a configuracao do Pi ($dados)?")) { Remove-Item $dados -Recurse -Force -EA 0; Ok 'Apagado.' }
     $node = Join-Path $env:LOCALAPPDATA 'pi-node'
-    if ((Test-Path $node) -and (Sim "Apagar o Node.js que o instalador do Pi colocou ($node)?")) {
+    if (-not (AchaPi) -and -not (Test-Path $dados) -and -not (Test-Path $node)) { Write-Host 'O Pi nao esta neste PC.'; return }
+    if (-not (Sim 'Remover o Pi, as conversas dele e o Node.js que o kit instalou?')) { return }
+    if (AchaPi) { cmd /c "npm uninstall -g @earendil-works/pi-coding-agent --loglevel=error 2>&1" | Out-Host; $global:LASTEXITCODE = 0 }
+    Remove-Item $dados -Recurse -Force -EA 0
+    if (Test-Path $node) {
         Remove-Item $node -Recurse -Force -EA 0
         $p = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -and $_ -notlike "$node*" }) -join ';'
         [Environment]::SetEnvironmentVariable('Path', $p, 'User')
-        Ok 'Node.js do Pi apagado.'
     }
-    if (-not (AchaPi)) { Ok 'O Pi nao esta mais neste PC.' }
+    AtualizaPath
+    if (AchaPi) { Aviso 'Ainda achei um pi.cmd (instalado por fora do kit?).' } else { Ok 'O Pi saiu deste PC.' }
 }
 
 # ================================================================ motor do menu (menu.json)
