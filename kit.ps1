@@ -79,13 +79,14 @@ function Baixar($url) {
             & $curl -fsSL --doh-url $doh --max-time 60 -o $tmp $url 2>$null
             if ($LASTEXITCODE -eq 0 -and (Test-Path $tmp)) {
                 $txt = Get-Content $tmp -Raw -Encoding UTF8; Remove-Item $tmp -Force -EA 0
-                if ($txt) { Ok '  baixado pelo DNS seguro'; return $txt }
+                if ($txt) { $global:LASTEXITCODE = 0; Ok '  baixado pelo DNS seguro'; return $txt }
             }
             Remove-Item $tmp -Force -EA 0
         }
     } else {
         Write-Host '  - curl.exe nao existe neste Windows (anterior ao 10 de 2018): sem DNS seguro' -ForegroundColor DarkGray
     }
+    $global:LASTEXITCODE = 0   # o curl que falhou de proposito nao conta como erro do kit
     Aviso "Nao consegui baixar $url por nenhum caminho. Ultimo erro: $($r.msg)"
     Aviso 'Confira a internet deste PC (abra um site no navegador) e tente de novo.'
     return $null
