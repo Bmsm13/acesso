@@ -25,7 +25,35 @@ $ProgressPreference = 'SilentlyContinue'
 function Passo($t) { Write-Host ''; Write-Host "===== $t =====" -ForegroundColor Cyan }
 function Ok($t)    { Write-Host $t -ForegroundColor Green }
 function Aviso($t) { Write-Host $t -ForegroundColor Yellow }
-function Sim($pergunta) { (Read-Host "$pergunta [s/N]") -match '^[sS]' }
+# Enter = SIM. Com -padraoNao (so o que apaga coisa da pessoa), Enter = nao.
+function Sim($pergunta, [switch]$padraoNao) {
+    if ($padraoNao) { return (Read-Host "$pergunta [s/N]") -match '^[sSyY]' }
+    return (Read-Host "$pergunta [S/n]") -notmatch '^[nN]'
+}
+# Barra de progresso numa linha so:  [1/3] Node.js  [########----------]  45%  13/29 MB
+function Barra($rotulo, $feito, $total) {
+    $pct = if ($total -gt 0) { [math]::Min(100, [int](100 * $feito / $total)) } else { 0 }
+    $n = [int]($pct / 5)
+    $txt = "`r  {0,-24} [{1}{2}] {3,3}%  {4:N0}/{5:N0} MB   " -f $rotulo, ('#' * $n), ('-' * (20 - $n)), $pct, ($feito / 1MB), ($total / 1MB)
+    Write-Host $txt -NoNewline -ForegroundColor Cyan
+}
+function BaixarArquivo($url, $destino, $rotulo) {
+    $req = [Net.HttpWebRequest]::Create($url)
+    $req.Timeout = 60000
+    $resp = $req.GetResponse()
+    $total = $resp.ContentLength
+    $entra = $resp.GetResponseStream()
+    $sai = [IO.File]::Create($destino)
+    $buf = New-Object byte[] 262144
+    $feito = 0; $ultimo = [datetime]::MinValue
+    try {
+        while (($n = $entra.Read($buf, 0, $buf.Length)) -gt 0) {
+            $sai.Write($buf, 0, $n); $feito += $n
+            if (([datetime]::Now - $ultimo).TotalMilliseconds -gt 200) { Barra $rotulo $feito $total; $ultimo = [datetime]::Now }
+        }
+        Barra $rotulo $feito $total; Write-Host ''
+    } finally { $sai.Close(); $entra.Close(); $resp.Close() }
+}
 function Pausa { if (-not $TESTE) { Write-Host ''; Read-Host 'Enter para voltar ao menu' | Out-Null } }
 function LivreC { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; [math]::Round($d.FreeSpace / 1GB, 2) }
 
@@ -290,7 +318,7 @@ function Limpeza {
     Esvazia "$env:ProgramData\Microsoft\Windows\WER\ReportQueue"
 
     # A lixeira e do usuario: so com confirmacao separada
-    if (Sim 'Esvaziar tambem a LIXEIRA? (o que esta la some de vez)') {
+    if (Sim 'Esvaziar tambem a LIXEIRA? (o que esta la some de vez)' -padraoNao) {
         Clear-RecycleBin -Force -ErrorAction SilentlyContinue
     }
     $depois = LivreC
@@ -406,15 +434,14 @@ function PiInstalar {
     AtualizaPath
     $v = NodeVersao
     if (-not $v -or $v -lt $minimo) {
-        Write-Host "Node.js $(if ($v) { "$v e antigo" } else { 'nao encontrado' }): baixando o Node 22 portatil (nodejs.org)..."
+        Write-Host "  Node.js $(if ($v) { "$v e antigo" } else { 'nao encontrado' }): usando o Node 22 portatil (nodejs.org)" -ForegroundColor DarkGray
         $idx = Invoke-RestMethod 'https://nodejs.org/dist/index.json' -UseBasicParsing -TimeoutSec 60
         $rel = $idx | Where-Object { $_.version -like 'v22.*' -and $_.files -contains 'win-x64-zip' } | Select-Object -First 1
         if (-not $rel) { Aviso 'Nao achei o Node 22 no nodejs.org.'; return $false }
         $base = Join-Path $env:LOCALAPPDATA 'pi-node'
         $zip = Join-Path $env:TEMP "node-$($rel.version).zip"
-        $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest "https://nodejs.org/dist/$($rel.version)/node-$($rel.version)-win-x64.zip" -OutFile $zip -UseBasicParsing
-        $ProgressPreference = $old
+        BaixarArquivo "https://nodejs.org/dist/$($rel.version)/node-$($rel.version)-win-x64.zip" $zip "[1/3] Node.js $($rel.version)"
+        Write-Host '  descompactando...' -ForegroundColor DarkGray
         if (Test-Path $base) { Remove-Item $base -Recurse -Force -EA 0 }
         New-Item -ItemType Directory -Path $base -Force | Out-Null
         Expand-Archive $zip -DestinationPath $base -Force
@@ -424,15 +451,15 @@ function PiInstalar {
         $up = [Environment]::GetEnvironmentVariable('Path', 'User')
         if (($up -split ';') -notcontains $dir) { [Environment]::SetEnvironmentVariable('Path', ((@($dir) + ($up -split ';' | Where-Object { $_ })) -join ';'), 'User') }
         AtualizaPath
-        Ok "Node.js $($rel.version) pronto em $dir"
-    } else { Write-Host "Node.js $v ja serve." }
+        Ok "  Node.js $($rel.version) pronto"
+    } else { Write-Host "  [1/3] Node.js $v ja estava instalado" -ForegroundColor Cyan }
     # pasta global do npm (onde fica o pi.cmd) no PATH do usuario
     $npmGlobal = Join-Path $env:APPDATA 'npm'
     New-Item -ItemType Directory -Path $npmGlobal -Force | Out-Null
     $up = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (($up -split ';') -notcontains $npmGlobal) { [Environment]::SetEnvironmentVariable('Path', ((($up -split ';' | Where-Object { $_ }) + $npmGlobal) -join ';'), 'User') }
     AtualizaPath
-    Write-Host 'Instalando o Pi (npm, 1 a 2 minutos)...'
+    Write-Host '  [2/3] Pi: instalando pelo npm (1 a 2 minutos)...' -ForegroundColor Cyan
     cmd /c "npm install -g --ignore-scripts --no-fund --no-audit --loglevel=error @earendil-works/pi-coding-agent 2>&1" | Out-Host
     $global:LASTEXITCODE = 0
     return [bool](AchaPi)
@@ -463,18 +490,18 @@ function Pi {
     Passo 'Pi (agente de IA no terminal)'
     $pi = AchaPi
     if (-not $pi) {
-        Write-Host 'O Pi nao esta neste PC: instalando sozinho (Node.js + Pi), sem perguntas.'
+        if (-not (Sim 'O Pi nao esta neste PC. Instalar agora (Node.js + Pi)?')) { return }
         if (-not (PiInstalar)) { Aviso 'O Pi nao instalou. Veja as mensagens acima.'; return }
         $pi = AchaPi
     }
+    Write-Host '  [3/3] configurando o modelo gratis (APIsFreeLLM)' -ForegroundColor Cyan
     $dir = PiConfig
     Ok "Pi pronto ($pi), com o modelo gratis free-ai (APIsFreeLLM) como padrao. Configuracao em $dir"
     Aviso 'O Pi roda como ADMINISTRADOR e nao pede aprovacao antes de cada comando: acompanhe o que ele faz.'
-    Write-Host 'Dentro do Pi: escreva o pedido; /model troca o modelo; Ctrl+C duas vezes sai.'
-    $cmd = "`$env:PI_OFFLINE='1'; Set-Location `$env:USERPROFILE; & '$pi'"
-    $wt = Get-Command wt.exe -ErrorAction SilentlyContinue
-    if ($wt) { Start-Process $wt.Source -ArgumentList "powershell -NoExit -ExecutionPolicy Bypass -Command `"$cmd`"" }
-    else { Start-Process powershell -ArgumentList "-NoExit -ExecutionPolicy Bypass -Command `"$cmd`"" }
+    Write-Host 'Abrindo o Pi aqui mesmo. Dentro dele: escreva o pedido; /model troca o modelo; Ctrl+C duas vezes volta ao menu.'
+    $env:PI_OFFLINE = '1'
+    Push-Location $env:USERPROFILE
+    try { cmd /c "`"$pi`"" } finally { Pop-Location; $global:LASTEXITCODE = 0 }
 }
 # Tira tudo o que o kit pos: o Pi, as conversas e configuracao dele (~\.pi) e o Node.js portatil do Pi.
 # Uma pergunta so. Node.js que ja existia no PC (instalado de outro jeito) nao e mexido.
@@ -526,6 +553,20 @@ function RodaPassos($passos, $rotulo) {
     }
 }
 
+# Estado ao lado do nome no menu (rapido: so olha o que ja existe)
+function EstadoInterno($id) {
+    switch ($id) {
+        'pi'        { if (AchaPi) { return '  [instalado]' } else { return '  [nao instalado]' } }
+        'piremover' { if (AchaPi) { return '' } else { return '  [nada para remover]' } }
+        'acesso'    {
+            $ssh = (Get-Service sshd -ErrorAction SilentlyContinue).Status -eq 'Running'
+            $ts = Test-Path 'C:\Program Files\Tailscale\tailscale.exe'
+            if ($ssh -and $ts) { return '  [ja liberado]' } elseif ($ssh -or $ts) { return '  [parcial]' } else { return '' }
+        }
+    }
+    return ''
+}
+
 function Executa($it) {
     switch ($it.tipo) {
         'interno' {
@@ -559,7 +600,7 @@ function Menu($itens, $titulo, $raiz) {
         Write-Host ("============ {0} ============" -f $titulo) -ForegroundColor Cyan
         if ($raiz) { Write-Host " PC: $env:COMPUTERNAME"; Write-Host '' }
         for ($n = 0; $n -lt $vis.Count; $n++) {
-            $marca = if ($vis[$n].tipo -eq 'submenu') { ' >' } else { '' }
+            $marca = if ($vis[$n].tipo -eq 'submenu') { ' >' } elseif ($vis[$n].tipo -eq 'interno') { EstadoInterno $vis[$n].id } else { '' }
             Write-Host (' {0,2}  {1}{2}' -f ($n + 1), $vis[$n].nome, $marca)
             if ($vis[$n].desc) { Write-Host ('      {0}' -f $vis[$n].desc) -ForegroundColor DarkGray }
         }
