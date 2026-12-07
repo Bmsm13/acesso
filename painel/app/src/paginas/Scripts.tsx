@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { enviar, pegar } from '../api';
 import { useAcao, useConsole } from '../console';
-import { PainelIA } from '../ia';
+import { ChatIA, PainelIA } from '../ia';
 import type { ScriptProprio } from '../tipos';
 import { Alertas, Botao, Cabecalho, Campo, Confirmar, Modal } from '../ui';
 
@@ -17,6 +17,7 @@ export default function Scripts() {
   const [importar, setImportar] = useState(false);
   const [link, setLink] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [chat, setChat] = useState(false);
 
   const carregar = useCallback(() => pegar<ScriptProprio[]>('/api/scripts').then(setLista, e => log(e.message, 'erro')), [log]);
   useEffect(() => { carregar(); }, [carregar]);
@@ -98,7 +99,11 @@ export default function Scripts() {
             </div>
 
             <h3>ia</h3>
+            <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>abrir chat com ia</Botao></div>
             <PainelIA key={ab.nome} fonte={{ codigo: ab.codigo }} aplicar={codigo => setAb({ ...ab, codigo })} />
+            <ChatIA aberto={chat} fechar={() => setChat(false)} titulo={ab.nome} botaoUsar="levar para o editor"
+              carregar={async () => ab.codigo}
+              usar={async codigo => { setAb(a => a && { ...a, codigo }); log('código do chat levado ao editor: falta salvar', 'info'); }} />
           </aside>
         ) : <div className="ficha vazia">escolha um script, crie um novo ou copie de um link</div>}
       </div>

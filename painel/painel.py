@@ -707,6 +707,25 @@ class H(BaseHTTPRequestHandler):
             return {"msg": "IA ligada." if d.get("ativa") else "IA desligada.", **ia.listar()}
         if rota == "/api/ias/testar":
             return {"msg": ia.testar(d.get("id"))}
+        if rota == "/api/ia/chat":
+            if d.get("modo") == "menu":
+                ctx = "Scripts proprios disponiveis (scripts/): " + (", ".join(s["nome"] for s in MENU.scripts()) or "nenhum")
+                r = ia.chat(str(d.get("codigo", "")), d.get("historico") or [], d.get("mensagem", ""), d.get("ia"), "menu", ctx)
+                if r["codigo"] is not None:   # a proposta tem de ser um menu valido, senao nem aparece para aplicar
+                    try:
+                        novo = json.loads(r["codigo"])
+                        MENU.validar(novo)
+                        r["codigo"] = json.dumps(novo, ensure_ascii=False, indent=2)
+                        r["diff"] = ia.diff(str(d.get("codigo", "")), r["codigo"])
+                    except (ValueError, KeyError, TypeError) as e:
+                        r["texto"] += f"\n\n[o painel recusou a proposta: menu invalido ({e}). Peca de novo ou use outra IA.]"
+                        r["codigo"], r["diff"] = None, []
+                return r
+            return ia.chat(str(d.get("codigo", "")), d.get("historico") or [], d.get("mensagem", ""), d.get("ia"))
+        if rota == "/api/ia/conteudo":   # texto do script de um link ou de scripts/, para abrir no chat
+            p = {"script": d["script"]} if d.get("script") else {"url": resolver(d.get("url", ""))["url"]}
+            ok, aviso, codigo = conteudo_passo(p)
+            return {"codigo": codigo, "aviso": "" if ok else aviso, "url": p.get("url", "")}
         if rota in ("/api/ia/analisar", "/api/ia/corrigir"):
             codigo = d.get("codigo")
             if codigo is None:

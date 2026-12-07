@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { enviar, pegar } from '../api';
 import { useAcao, useConsole } from '../console';
-import { PainelIA } from '../ia';
+import { ChatIA, PainelIA } from '../ia';
 import type { ItemMenu, MenuKit as Menu, Passo, Resolvido, ScriptProprio } from '../tipos';
 import { Alertas, Botao, Cabecalho, Campo, Confirmar, Modal, Secao } from '../ui';
 
@@ -47,6 +47,7 @@ export default function MenuKit() {
   const [alertas, setAlertas] = useState<string[] | null>(null);
   const [publicando, setPublicando] = useState(false);
   const [descartar, setDescartar] = useState(false);
+  const [chatMenu, setChatMenu] = useState(false);
 
   const carregar = useCallback(async () => {
     const r = await acao(() => pegar<{ menu: Menu; scripts: ScriptProprio[] }>('/api/menu'), () => '');
@@ -117,6 +118,7 @@ export default function MenuKit() {
   return (
     <>
       <Cabecalho comando="menu --editar" descricao="o que aparece no irm bmsm.uk/s/kit.ps1 | iex">
+        <Botao onClick={() => setChatMenu(true)}>chat com ia</Botao>
         {sujo && <span className="txt-alerta nao-publicado">alterações não publicadas</span>}
         <Botao disabled={!sujo} onClick={() => setDescartar(true)}>descartar</Botao>
         <Botao tipo="pri" disabled={!sujo || publicando} onClick={() => publicar()}>{publicando ? 'conferindo...' : 'publicar'}</Botao>
@@ -154,6 +156,9 @@ export default function MenuKit() {
           <Botao tipo="perigo" onClick={() => publicar(true)}>publicar mesmo assim</Botao>
         </div>
       </Modal>
+      <ChatIA aberto={chatMenu} fechar={() => setChatMenu(false)} titulo="menu do kit" modo="menu" botaoUsar="usar no rascunho"
+        carregar={async () => JSON.stringify(menu, null, 2)}
+        usar={async codigo => { setMenu(JSON.parse(codigo)); setSel(null); log('menu do chat no rascunho: confira a árvore e publique', 'info'); }} />
       <Confirmar aberto={descartar} titulo="descartar alterações" botao="descartar"
         texto="Voltar ao menu que está publicado? O que você mudou aqui se perde."
         nao={() => setDescartar(false)} sim={() => { setDescartar(false); setMenu(JSON.parse(original)); setSel(null); }} />
@@ -230,6 +235,15 @@ function PreVisualizacao({ itens, titulo, raiz }: { itens: ItemMenu[]; titulo: s
 // ------------------------------------------------------------ editor do item
 function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptProprio[]; mudar: (c: Partial<ItemMenu>) => void; tirar: () => void }) {
   const [confirmar, setConfirmar] = useState(false);
+  const [chat, setChat] = useState(false);
+  const { log } = useConsole();
+  // salvar o que veio do chat: script proprio grava por cima; link vira uma copia sua em scripts/
+  const usarChat = async (codigo: string, confirmado: boolean) => {
+    const nome = it.script ?? `${(it.nome || 'script').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'script'}.ps1`;
+    const r = await enviar<{ msg: string }>('/api/scripts/salvar', { nome, codigo, confirmado });
+    if (!it.script) mudar({ script: nome, url: undefined });
+    log(`${nome}: ${r.msg}${it.script ? '' : ' O item agora roda a sua cópia (falta publicar o menu).'}`);
+  };
   return (
     <aside className="ficha">
       <header className="ficha-cab">
@@ -255,7 +269,15 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
           <Fonte passo={{ nome: it.nome, url: it.url, script: it.script }} scripts={scripts}
             mudar={p => mudar({ url: p.url || undefined, script: p.script || undefined, ...(it.nome === 'novo script' && p.nome ? { nome: p.nome } : {}) })} />
           <label className="marca"><input type="checkbox" checked={!!it.janela} onChange={e => mudar({ janela: e.target.checked || undefined })} /> abrir em outra janela (para programas com tela própria, como o WinUtil)</label>
-          {(it.url || it.script) && <><h3>ia</h3><PainelIA key={it.url || it.script} fonte={it.script ? { script: it.script } : { url: it.url }} /></>}
+          {(it.url || it.script) && <>
+            <h3>ia</h3>
+            <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>abrir chat com ia</Botao></div>
+            <PainelIA key={it.url || it.script} fonte={it.script ? { script: it.script } : { url: it.url }} />
+            <ChatIA aberto={chat} fechar={() => setChat(false)} titulo={it.nome}
+              botaoUsar={it.script ? 'salvar o script' : 'salvar como script meu'}
+              carregar={async () => (await enviar<{ codigo: string }>('/api/ia/conteudo', it.script ? { script: it.script } : { url: it.url })).codigo}
+              usar={usarChat} />
+          </>}
         </>
       )}
 

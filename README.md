@@ -58,6 +58,12 @@ diff (+ verde, − vermelho) para aplicar ou descartar. Três tipos: Claude Code
 formato Anthropic e formato OpenAI (OpenAI, OpenRouter, Groq, DeepSeek, Gemini, Ollama, LiteLLM...). Cadastro em
 `~/.local/share/bmsm-kit/ias.json` (600). O script vai para a IA como dado, nunca como instrução.
 
+**Chat com IA** (modal grande): código à esquerda (com aba de mudanças), conversa à direita; cada mudança que a
+IA propõe vem com diff e [aplicar], e nada vale até "usar". Em **scripts** leva o código ao editor; no item do
+**menu** salva o script (link vira cópia sua em `scripts/`); no **menu inteiro** a IA edita o `menu.json` a pedido
+("cria um submenu X com uma sequência...") e o painel só mostra a proposta se o menu for válido; vai para o
+rascunho, e publicar continua sendo com você.
+
 **Remover cliente**, três níveis, nenhum mexe em arquivo da pessoa: esconder do painel; tirar do Tailscale
 (API); encerrar acesso completo (SSH roda o `remover.ps1`, que desfaz o `acesso.ps1`, e depois tira da rede).
 Com o PC offline, o completo fica pendente e roda quando ele voltar, pelo timer de usuário
