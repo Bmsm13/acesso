@@ -61,6 +61,32 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\kit.ps1", [ref]$null, [ref]$e) | Out-Null
           if ($e) { $e; throw 'kit.ps1 com erro de sintaxe' }
           .\kit.ps1
+      - name: Tela remota (RustDesk) instala, configura, abre a porta e troca a senha pelo SSH como o painel
+        shell: powershell
+        env:
+          KIT_TESTE: '1'
+          KIT_SO_FUNCOES: '1'
+        run: |
+          $ErrorActionPreference = 'Continue'
+          . .\kit.ps1
+          if (-not (TelaInstalar)) { throw 'RustDesk nao instalou' }
+          if (-not (TelaConfigurar)) { throw 'RustDesk nao configurou' }
+          foreach ($k in $RD_OPCOES.Keys) { "{0} = {1}" -f $k, (RdRodar '--option', $k) }
+          for ($i = 0; $i -lt 20 -and -not (TelaPorta); $i++) { Start-Sleep 3 }
+          if (-not (TelaPorta)) { throw 'porta 21118 (IP direto) nao abriu' }
+          'porta 21118: OK'
+          Get-NetFirewallRule -Name bmsm-rustdesk | Get-NetFirewallAddressFilter | Format-List RemoteAddress
+          # o painel troca a senha pelo SSH: o usuario admin entra elevado e o --password funciona?
+          $k = "$env:RUNNER_TEMP\tk"
+          cmd /c "ssh-keygen -q -t ed25519 -N `"`" -f `"$k`"" | Out-Null
+          Add-Content 'C:\ProgramData\ssh\administrators_authorized_keys' (Get-Content "$k.pub") -Encoding ascii
+          Start-Service sshd -EA 0
+          $cmd = '$env:KIT_SO_FUNCOES=''1''; $env:KIT_TESTE=''1''; . ''' + "$PWD\kit.ps1" + '''; TelaSenha ''Teste9xYz12345abc'''
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+          $r = ssh -i $k -o StrictHostKeyChecking=no -o BatchMode=yes "$env:USERNAME@localhost" "powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc" 2>&1 | Out-String
+          "pelo SSH: $r"
+          if ($r -notmatch 'TELA-SENHA-OK') { throw 'trocar a senha pelo SSH falhou' }
+          (Get-ItemProperty 'HKLM:\SOFTWARE\bmsm-kit').RustDesk
       - name: Roda o remover.ps1 e confere que desfez o acesso
         shell: powershell
         run: |
@@ -77,6 +103,8 @@ jobs:
           if ($s -and $s.Status -eq 'Running') { throw 'sshd continua rodando' }
           if (Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue) { throw 'regra do firewall continua' }
           if (Get-ScheduledTask -TaskName bmsm-remover-acesso -ErrorAction SilentlyContinue) { throw 'tarefa agendada ficou para tras' }
+          if (Test-Path 'C:\Program Files\RustDesk\rustdesk.exe') { throw 'RustDesk continua instalado' }
+          if (Get-NetFirewallRule -Name bmsm-rustdesk -ErrorAction SilentlyContinue) { throw 'regra do RustDesk continua' }
           'remocao: OK'
       - name: Baixar com plano B (link bom, 404, DNS bloqueado, dominio inexistente)
         shell: powershell

@@ -262,6 +262,66 @@ def abrir_pi(c):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+# Tela remota: pelo SSH (sem aparecer nada na tela do cliente) instala o RustDesk se faltar, configura
+# (IP direto so pelo Tailscale, senha sem aceitar) e poe uma senha NOVA a cada conexao; depois abre o
+# RustDesk daqui direto no IP do Tailscale. A senha nao passa por servidor nenhum e nao fica guardada.
+TELA_REMOTO = r"""
+$env:KIT_SO_FUNCOES = '1'; $env:KIT_TESTE = '1'
+$ProgressPreference = 'SilentlyContinue'
+$adm = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $adm) { 'TELA-ERRO: o usuario do SSH nao e administrador (precisa para instalar e trocar a senha)'; exit }
+try { Invoke-Expression (Invoke-RestMethod 'https://bmsm.uk/s/kit.ps1' -UseBasicParsing) } catch { "TELA-ERRO: nao baixei o kit: $_"; exit }
+$novo = -not (TelaInstalada)
+if ($novo) { if (-not (TelaInstalar)) { 'TELA-ERRO: o RustDesk nao instalou'; exit }; 'TELA-INSTALOU' }
+elseif (-not (Get-ItemProperty $RD_MARCA -EA 0).RustDesk) {
+    New-Item -Path $RD_MARCA -Force | Out-Null
+    New-ItemProperty -Path $RD_MARCA -Name RustDesk -Value 'ja-existia' -PropertyType String -Force | Out-Null
+    'TELA-JA-EXISTIA'
+}
+TelaServico
+if ((RdRodar '--option', 'direct-server') -ne 'Y' -or (RdRodar '--option', 'approve-mode') -ne 'password') {
+    if (-not (TelaConfigurar)) { 'TELA-ERRO: nao consegui configurar o RustDesk'; exit }
+}
+TelaSenha '__SENHA__'
+for ($i = 0; $i -lt 15 -and -not (TelaPorta); $i++) { Start-Sleep 2 }
+if (TelaPorta) { 'TELA-PORTA-OK' } else { 'TELA-PORTA-FECHADA' }
+"""
+
+
+def abrir_tela(c):
+    pode_conectar(c)
+    rd = shutil.which("rustdesk")
+    if not rd:
+        raise ValueError("RustDesk nao esta instalado neste PC (o bmsm).")
+    registrar_hostkey(c)
+    import base64
+    import secrets
+    import string
+    senha = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20))
+    enc = base64.b64encode(TELA_REMOTO.replace("__SENHA__", senha).encode("utf-16-le")).decode()
+    try:
+        cod, out, err = rodar("ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=15",
+                              f"{c['usuario']}@{c['ip']}", f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}",
+                              timeout=420)
+    except subprocess.TimeoutExpired:
+        raise ValueError("O PC demorou demais (mais de 7 min) para instalar ou configurar o RustDesk.")
+    linhas = [l.strip() for l in (out or "").splitlines() if l.strip().startswith("TELA-")]
+    erro = next((l for l in linhas if l.startswith(("TELA-ERRO", "TELA-SENHA-ERRO"))), None)
+    if erro or "TELA-SENHA-OK" not in linhas:
+        raise ValueError(erro or f"O SSH nao respondeu como esperado: {(err or out or '').strip()[-300:]}")
+    subprocess.Popen([rd, "--connect", c["ip"], "--password", senha],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    partes = []
+    if "TELA-INSTALOU" in linhas:
+        partes.append("RustDesk instalado no PC (em segundo plano)")
+    if "TELA-JA-EXISTIA" in linhas:
+        partes.append("o RustDesk ja existia no PC e foi reconfigurado para o kit")
+    if "TELA-PORTA-FECHADA" in linhas:
+        partes.append("a porta 21118 ainda nao abriu: se nao conectar, tente de novo em 1 min")
+    anotar(c["id"], "tela remota (RustDesk)" + (": " + "; ".join(partes) if partes else ""))
+    return "Tela abrindo no RustDesk" + (" — " + "; ".join(partes) if partes else ".")
+
+
 def abrir_ssh(c):
     pode_conectar(c)
     if not shutil.which("kitty"):
@@ -750,6 +810,8 @@ class H(BaseHTTPRequestHandler):
         if rota == "/api/clientes/pi":
             abrir_pi(achar_cliente(d.get("id")))
             return {"msg": "Pi abrindo no kitty, pelo SSH (nao aparece na tela do cliente)."}
+        if rota == "/api/clientes/tela":
+            return {"msg": abrir_tela(achar_cliente(d.get("id")))}
         if rota == "/api/clientes/arquivos":
             c = achar_cliente(d.get("id"))
             return {"msg": f"Thunar aberto: {abrir_arquivos(c)}"}

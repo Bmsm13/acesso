@@ -10,6 +10,13 @@
     },
     {
       "tipo": "interno",
+      "id": "tela",
+      "nome": "Tela remota (RustDesk)",
+      "antes": [],
+      "depois": []
+    },
+    {
+      "tipo": "interno",
       "id": "diagnostico",
       "nome": "Diagnostico do PC",
       "antes": [],

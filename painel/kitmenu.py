@@ -1,7 +1,7 @@
 """Menu do kit (menu.json) e scripts proprios (scripts/*.ps1): ler, conferir e publicar.
 
 menu.json -> {"versao": 1, "itens": [item, ...]}
-  interno   {tipo, id, nome, oculto?, antes: [passo], depois: [passo]}   id: acesso|diagnostico|limpeza|licenca|reparos|pi|piremover
+  interno   {tipo, id, nome, oculto?, antes: [passo], depois: [passo]}   id: acesso|tela|diagnostico|limpeza|licenca|reparos|pi|piremover
   script    {tipo, nome, desc?, url|script, janela?, oculto?}           janela: abre em outra janela (programas com tela)
   submenu   {tipo, nome, desc?, itens: [item], oculto?}
   sequencia {tipo, nome, desc?, passos: [passo], oculto?}
@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 MODOS_IA = {"desligada", "apisfreellm"}   # ajuda da IA no kit quando da erro (config > ia no kit)
-INTERNOS = {"acesso", "diagnostico", "limpeza", "licenca", "reparos", "pi", "piremover"}
+INTERNOS = {"acesso", "tela", "diagnostico", "limpeza", "licenca", "reparos", "pi", "piremover"}
 TIPOS = {"interno", "script", "submenu", "sequencia"}
 NOME_SCRIPT = re.compile(r"^[a-z0-9][a-z0-9._-]{0,60}\.(ps1|cmd|bat)$")
 

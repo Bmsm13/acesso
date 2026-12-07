@@ -2,7 +2,8 @@
 # Uso pelo cliente:  irm bmsm.uk/s/remover.ps1 | iex
 # Uso pelo painel:   roda pelo SSH; como a limpeza derruba o proprio SSH e o Tailscale,
 #                    ela e entregue a uma tarefa do Windows (SYSTEM) e a sessao volta na hora.
-# Remove: a chave do PC bmsm, o servidor SSH, a regra do firewall e o Tailscale.
+# Remove: a chave do PC bmsm, o servidor SSH, a regra do firewall, o RustDesk que o kit pos e o Tailscale.
+# RustDesk que ja existia antes do kit fica, so volta as opcoes padrao dele.
 # NAO mexe em arquivo, programa ou configuracao da pessoa.
 
 $URL   = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/remover.ps1'
@@ -57,7 +58,24 @@ Desinstala 'OpenSSH*'
 Remove-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' | Out-Null
 L 'ssh removido'
 
-# 3. Tailscale: sai da rede e desinstala
+# 3. RustDesk (tela remota): desinstala se foi o kit que pos; se ja existia, so desfaz as opcoes do kit
+$rd = 'C:\Program Files\RustDesk\rustdesk.exe'
+$marca = (Get-ItemProperty 'HKLM:\SOFTWARE\bmsm-kit' -EA 0).RustDesk
+Remove-NetFirewallRule -Name bmsm-rustdesk
+if ((Test-Path $rd) -and $marca -eq 'instalado-pelo-kit') {
+    Start-Process $rd -ArgumentList '--uninstall' -Wait
+    for ($i = 0; $i -lt 30 -and (Test-Path $rd); $i++) { Start-Sleep 2 }
+    Desinstala 'RustDesk*'
+    L 'rustdesk removido'
+} elseif ((Test-Path $rd) -and $marca -eq 'ja-existia') {
+    $padrao = [ordered]@{ 'direct-server' = 'N'; 'whitelist' = ','; 'approve-mode' = 'password-click';
+                          'verification-method' = 'use-both-passwords'; 'enable-lan-discovery' = 'Y'; 'custom-rendezvous-server' = '' }
+    foreach ($k in $padrao.Keys) { Start-Process $rd -ArgumentList '--option', $k, "`"$($padrao[$k])`"" -Wait -WindowStyle Hidden }
+    L 'rustdesk de antes: opcoes do kit desfeitas'
+}
+Remove-Item 'HKLM:\SOFTWARE\bmsm-kit' -Recurse -Force
+
+# 4. Tailscale: sai da rede e desinstala
 $ts = 'C:\Program Files\Tailscale\tailscale.exe'
 if (Test-Path $ts) { & $ts logout; L 'tailscale logout' }
 Desinstala 'Tailscale*'
@@ -75,6 +93,6 @@ schtasks /create /tn $TAREFA /ru SYSTEM /rl HIGHEST /sc once /st 23:59 /f `
 schtasks /run /tn $TAREFA | Out-Null
 
 Write-Host 'Remocao do acesso iniciada.' -ForegroundColor Green
-Write-Host 'Em 1 a 2 minutos a chave, o SSH e o Tailscale saem deste PC. Pode fechar esta janela.'
+Write-Host 'Em 1 a 2 minutos a chave, o SSH, o RustDesk e o Tailscale saem deste PC. Pode fechar esta janela.'
 Write-Host "Registro: $env:ProgramData\bmsm-remover-acesso.log"
 Write-Output 'REMOCAO-AGENDADA'

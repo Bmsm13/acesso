@@ -181,6 +181,9 @@ function Ficha({ c, recarregar, rels }: { c: Cliente; recarregar: () => Promise<
         <Botao tipo="pri" disabled={!c.online || !c.usuario || mudou}
           title={!c.usuario ? 'preencha o usuário do Windows' : !c.online ? 'PC offline' : mudou ? 'salve a ficha antes' : ''}
           onClick={() => acao(() => enviar('/api/clientes/ssh', { id: c.id }))}>abrir ssh</Botao>
+        <Botao disabled={!c.online || !c.usuario || mudou}
+          title="vê e mexe na mesma tela do cliente (RustDesk pelo Tailscale). Se faltar, instala pelo SSH sem aparecer nada; senha nova a cada conexão, sem precisar aceitar"
+          onClick={() => acao(() => enviar('/api/clientes/tela', { id: c.id }))}>tela</Botao>
         <Botao disabled={!c.online || !c.usuario || mudou} title="abre o Thunar no disco do PC (SFTP)"
           onClick={() => acao(() => enviar('/api/clientes/arquivos', { id: c.id }))}>arquivos</Botao>
         <Botao disabled={!c.online || !c.usuario || mudou} title="Pi no PC do cliente pelo SSH: não aparece na tela dele; instala se faltar"

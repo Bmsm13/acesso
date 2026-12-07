@@ -11,6 +11,7 @@ type Caminho = number[];   // indices ate o item: [2] = 3o da raiz, [5, 0] = 1o 
 const ROTULO: Record<ItemMenu['tipo'], string> = { interno: 'interno', script: 'script', submenu: 'submenu', sequencia: 'sequência' };
 const INTERNO_TXT: Record<string, string> = {
   acesso: 'instala SSH + Tailscale e manda o pedido de acesso',
+  tela: 'instala o RustDesk (IP direto só pelo Tailscale, senha sem aceitar); o painel conecta pelo botão [tela]',
   diagnostico: 'disco, SMART, RAM, bateria, antivírus, inicialização',
   limpeza: 'temporários, Windows Update, lixeira com confirmação',
   licenca: 'estado do Windows/Office, chave OEM ou comprada',

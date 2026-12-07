@@ -1,7 +1,7 @@
 # Kit de manutencao (menu)
 # Uso: abrir o PowerShell e colar:
 #   irm bmsm.uk/s/kit.ps1 | iex
-# O menu vem do menu.json (editado no painel local, bmsm-kit): opcoes internas (acesso, diagnostico,
+# O menu vem do menu.json (editado no painel local, bmsm-kit): opcoes internas (acesso, tela, diagnostico,
 # limpeza, licenca, reparos), scripts (link ou scripts/*.ps1 deste repo), submenus e sequencias,
 # e scripts para rodar antes/depois de cada opcao interna.
 # As opcoes internas nao contornam licenca: a de licenca so mostra o estado e instala chave legitima.
@@ -547,10 +547,111 @@ function PiRemover {
     if (AchaPi) { Aviso 'Ainda achei um pi.cmd (instalado por fora do kit?).' } else { Ok 'O Pi saiu deste PC.' }
 }
 
+# ---------------------------------------------------------------- Tela remota (RustDesk)
+# Ve e mexe na MESMA tela de quem usa o PC (o RDP derruba a pessoa; e o Windows Home nem tem).
+# So pelo Tailscale, sem servidor do RustDesk: "IP direto" (porta 21118) aceito so de 100.64.0.0/10, e
+# so com a senha permanente, sem a pessoa clicar em aceitar (igual ao SSH). A senha da instalacao e
+# aleatoria e ninguem a conhece: o painel (botao [tela]) troca por uma nova pelo SSH a cada conexao.
+# O icone do RustDesk na bandeja continua aparecendo: a pessoa ve que alguem esta conectado.
+$RD = 'C:\Program Files\RustDesk\rustdesk.exe'
+$RD_MARCA = 'HKLM:\SOFTWARE\bmsm-kit'
+function RdRodar([string[]]$a) {
+    # rustdesk.exe e programa de janela: sem Start-Process -Wait o PowerShell nao espera ele terminar
+    $o = "$env:TEMP\rd-saida.txt"
+    $p = Start-Process $RD -ArgumentList $a -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $o
+    $s = (Get-Content $o -Raw -EA 0); Remove-Item $o -Force -EA 0
+    return "$s".Trim()
+}
+function SenhaAleatoria($n = 24) {
+    $c = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+    -join ($b | ForEach-Object { $c[$_ % $c.Length] })
+}
+function TelaInstalada { Test-Path $RD }
+function TelaInstalar {
+    if (TelaInstalada) { return $true }
+    Write-Host '  Baixando o RustDesk (versao mais nova, GitHub oficial)...' -ForegroundColor Cyan
+    try {
+        $rel = Invoke-RestMethod 'https://api.github.com/repos/rustdesk/rustdesk/releases/latest' -UseBasicParsing -TimeoutSec 60
+        $a = $rel.assets | Where-Object name -match '^rustdesk-[\d\.]+-x86_64\.exe$' | Select-Object -First 1
+        $exe = "$env:TEMP\$($a.name)"
+        BaixarArquivo $a.browser_download_url $exe "RustDesk $($rel.tag_name)"
+        Write-Host '  instalando (sem janelas)...' -ForegroundColor DarkGray
+        Start-Process $exe -ArgumentList '--silent-install' -Wait
+        for ($i = 0; $i -lt 60 -and -not (TelaInstalada); $i++) { Start-Sleep 2 }
+        Remove-Item $exe -Force -EA 0
+    } catch { Aviso "  Download direto falhou: $($_.Exception.Message)" }
+    if (-not (TelaInstalada) -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Host '  tentando pelo winget...' -ForegroundColor DarkGray
+        winget install --id RustDesk.RustDesk -e --silent --accept-source-agreements --accept-package-agreements | Out-Host
+        $global:LASTEXITCODE = 0
+    }
+    if (-not (TelaInstalada)) { return $false }
+    New-Item -Path $RD_MARCA -Force | Out-Null
+    New-ItemProperty -Path $RD_MARCA -Name RustDesk -Value 'instalado-pelo-kit' -PropertyType String -Force | Out-Null
+    return $true
+}
+function TelaServico {
+    if (-not (Get-Service RustDesk -ErrorAction SilentlyContinue)) { RdRodar '--install-service' | Out-Null }
+    for ($i = 0; $i -lt 30; $i++) {
+        $s = Get-Service RustDesk -ErrorAction SilentlyContinue
+        if ($s -and $s.Status -eq 'Running') { break }
+        if ($s) { Start-Service RustDesk -EA 0 }
+        Start-Sleep 2
+    }
+    Start-Sleep 3   # o servico ainda abre o canal (ipc) por onde o --option e o --password falam
+}
+$RD_OPCOES = [ordered]@{
+    'direct-server'             = 'Y'                 # IP direto (porta 21118), sem servidor do RustDesk
+    'whitelist'                 = '100.64.0.0/10'     # so quem vem pelo Tailscale
+    'approve-mode'              = 'password'          # entra com a senha, sem clicar em aceitar
+    'verification-method'       = 'use-permanent-password'   # a senha temporaria da tela nao vale
+    'enable-lan-discovery'      = 'N'
+    'custom-rendezvous-server'  = '127.0.0.1'         # nao se registra nos servidores publicos do RustDesk
+}
+function TelaConfigurar {
+    TelaServico
+    foreach ($k in $RD_OPCOES.Keys) { RdRodar '--option', $k, $RD_OPCOES[$k] | Out-Null }
+    if (-not (Get-NetFirewallRule -Name bmsm-rustdesk -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule -Name bmsm-rustdesk -DisplayName 'RustDesk IP direto (so Tailscale)' -Direction Inbound `
+            -Protocol TCP -LocalPort 21118 -RemoteAddress 100.64.0.0/10 -Action Allow | Out-Null
+    }
+    $ruins = @($RD_OPCOES.Keys | Where-Object { (RdRodar '--option', $_) -ne $RD_OPCOES[$_] })
+    if ($ruins) { Aviso "  Nao consegui gravar: $($ruins -join ', ')"; return $false }
+    return $true
+}
+# Usado pelo painel (pelo SSH): poe uma senha nova. Escreve TELA-SENHA-OK se deu certo.
+function TelaSenha($senha) {
+    TelaServico
+    $r = RdRodar '--password', $senha
+    if ($r -match 'Done') { 'TELA-SENHA-OK' } else { "TELA-SENHA-ERRO: $r" }
+}
+function TelaPorta { [bool](Get-NetTCPConnection -LocalPort 21118 -State Listen -ErrorAction SilentlyContinue) }
+function Tela {
+    Passo 'Tela remota (RustDesk pelo Tailscale)'
+    $antes = TelaInstalada
+    if ($antes -and (Get-ItemProperty $RD_MARCA -EA 0).RustDesk -ne 'instalado-pelo-kit') {
+        Aviso 'O RustDesk ja estava neste PC (talvez de outro tecnico).'
+        Aviso 'Configurar para o kit desliga o acesso pelo ID dos servidores publicos dele.'
+        if (-not (Sim 'Configurar mesmo assim?')) { return }
+        New-Item -Path $RD_MARCA -Force | Out-Null
+        New-ItemProperty -Path $RD_MARCA -Name RustDesk -Value 'ja-existia' -PropertyType String -Force | Out-Null
+    }
+    if (-not (TelaInstalar)) { Aviso 'O RustDesk nao instalou. Veja as mensagens acima.'; return }
+    Ok '  RustDesk instalado'
+    if (-not (TelaConfigurar)) { return }
+    if (-not $antes) { TelaSenha (SenhaAleatoria) | Out-Null }   # ninguem sabe esta; o painel troca a cada conexao
+    for ($i = 0; $i -lt 10 -and -not (TelaPorta); $i++) { Start-Sleep 2 }
+    if (TelaPorta) { Ok '  Tela remota pronta: so pelo Tailscale, com senha, sem precisar aceitar.' }
+    else { Aviso '  Configurado, mas a porta 21118 ainda nao abriu. Reinicie o PC se o painel nao conectar.' }
+    Write-Host '  Quem conecta: o painel (botao [tela]). Aparece o icone do RustDesk na bandeja quando alguem esta vendo.'
+}
+
 # ================================================================ motor do menu (menu.json)
 function Interno($id) {
     switch ($id) {
         'acesso'      { Acesso }
+        'tela'        { Tela }
         'diagnostico' { Diagnostico }
         'limpeza'     { Limpeza }
         'licenca'     { Licenca }
@@ -583,6 +684,7 @@ function EstadoInterno($id) {
     switch ($id) {
         'pi'        { if (AchaPi) { return '  [instalado]' } else { return '  [nao instalado]' } }
         'piremover' { if (AchaPi) { return '' } else { return '  [nada para remover]' } }
+        'tela'      { if (TelaPorta) { return '  [ligada]' } elseif (TelaInstalada) { return '  [instalada]' } else { return '' } }
         'acesso'    {
             $ssh = (Get-Service sshd -ErrorAction SilentlyContinue).Status -eq 'Running'
             $ts = Test-Path 'C:\Program Files\Tailscale\tailscale.exe'
@@ -647,6 +749,7 @@ if ($env:KIT_SO_FUNCOES -eq '1') { return }   # teste: so carrega as funcoes (. 
 # Menu: do GitHub (sempre o mais novo); KIT_MENU aponta um arquivo local (teste). Sem rede: so os internos.
 $PADRAO = @(
     @{ tipo = 'interno'; id = 'acesso';      nome = 'Liberar acesso remoto (SSH + Tailscale)' },
+    @{ tipo = 'interno'; id = 'tela';        nome = 'Tela remota (RustDesk)' },
     @{ tipo = 'interno'; id = 'diagnostico'; nome = 'Diagnostico do PC' },
     @{ tipo = 'interno'; id = 'limpeza';     nome = 'Limpeza segura' },
     @{ tipo = 'interno'; id = 'licenca';     nome = 'Licenca do Windows e do Office' },
