@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { enviar, pegar } from '../api';
-import { useAcao } from '../console';
+import { useAcao, useConsole } from '../console';
 import type { IA, ItemConfig, ListaIAs } from '../tipos';
 import { Botao, Campo, Cabecalho, Confirmar, Estado, Modal, Secao } from '../ui';
 
@@ -82,6 +82,7 @@ const ENDERECOS = [
 
 function IAs() {
   const acao = useAcao();
+  const { log } = useConsole();
   const [l, setL] = useState<ListaIAs | null>(null);
   const [form, setForm] = useState<Partial<IA> | null>(null);
   const [tirar, setTirar] = useState<IA | null>(null);
@@ -94,9 +95,18 @@ function IAs() {
     const r = await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/salvar', { ia: form }));
     if (r) { pos(r); setForm(null); }
   };
+  const [teste, setTeste] = useState<Record<string, { ok: boolean; txt: string }>>({});
   const testar = async (id: string) => {
     setTestando(id);
-    await acao(() => enviar('/api/ias/testar', { id }));
+    try {
+      const r = await enviar<{ msg: string }>('/api/ias/testar', { id });
+      setTeste(t => ({ ...t, [id]: { ok: true, txt: 'respondeu' } }));
+      log(r.msg);
+    } catch (e) {
+      const m = (e as Error).message;
+      setTeste(t => ({ ...t, [id]: { ok: false, txt: m.match(/respondeu (\d{3})|Not logged in|expired|ligar/)?.[0] ?? 'erro' } }));
+      log(m, 'erro');
+    }
     setTestando('');
   };
 
@@ -106,23 +116,30 @@ function IAs() {
     <Secao titulo="ias" extra={<Botao mini onClick={() => setForm({ tipo: 'claude-code', nome: '', modelo: 'haiku', conta: l.contas.find(c => c.logado)?.dir })}>+ ia</Botao>}>
       <p className="ajuda">Usadas para analisar e corrigir scripts (telas menu do kit e scripts). Só informam e propõem: quem decide é você.
         Chaves ficam só neste PC, em ~/.local/share/bmsm-kit/ias.json (600), e nunca voltam inteiras para a tela.
-        Toda conta do Claude Code logada neste PC aparece sozinha (automática); as contas 1 e 2 ficam de fora porque não usam o Claude.</p>
+        Aparecem sozinhas (automática): cada conta do Claude Code logada neste PC e os modelos das contas 1 e 2, pelo LiteLLM local, que o painel liga quando precisa.</p>
       <table className="tabela">
-        <thead><tr><th>nome</th><th>tipo</th><th>modelo</th><th /></tr></thead>
+        <thead><tr><th>nome</th><th>origem</th><th>modelo</th><th>teste</th><th className="col-acoes" /></tr></thead>
         <tbody>
           {!l.ias.length && <tr><td colSpan={4} className="mudo">nenhuma: use + ia. O jeito sem chave é o Claude Code deste PC.</td></tr>}
           {l.ias.map(i => (
             <tr key={i.id}>
-              <td>{i.nome}{i.id === l.padrao && <span className="selo executando">padrão</span>}</td>
-              <td className="mudo">{i.tipo === 'claude-code' ? `claude code · ${l.contas.find(c => c.dir === i.conta)?.nome ?? i.conta}` : `${i.tipo} · ${i.url}`}</td>
+              <td>
+                {i.nome}
+                <div className="selos">
+                  {i.id === l.padrao && <span className="selo executando">padrão</span>}
+                  {i.auto && <span className="selo">automática</span>}
+                </div>
+              </td>
+              <td className="mudo">{i.tipo === 'claude-code' ? `claude code · ${(l.contas.find(c => c.dir === i.conta)?.nome ?? '').replace(/conta(\d)/, 'conta $1')}` : i.url?.includes('127.0.0.1:4142') ? 'litellm local' : `${i.tipo} · ${i.url?.replace(/^https?:\/\//, '')}`}</td>
               <td>{i.modelo}</td>
-              <td className="acoes-linha">
-                <Botao mini disabled={testando === i.id} onClick={() => testar(i.id)}>{testando === i.id ? 'testando...' : 'testar'}</Botao>
-                {i.id !== l.padrao && <Botao mini onClick={async () => pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/padrao', { id: i.id })))}>padrão</Botao>}
-                {i.auto ? <span className="mudo ao-lado">automática</span> : <>
-                  <Botao mini onClick={() => setForm({ ...i, chave: '' })}>editar</Botao>
-                  <Botao mini tipo="perigo" onClick={() => setTirar(i)}>tirar</Botao>
-                </>}
+              <td>{testando === i.id ? <span className="mudo">testando...</span> : teste[i.id] ? <Estado on={teste[i.id].ok} texto={teste[i.id].txt} /> : <span className="mudo">-</span>}</td>
+              <td className="col-acoes">
+                <div className="grade-acoes">
+                  <Botao mini disabled={testando === i.id} onClick={() => testar(i.id)}>testar</Botao>
+                  <Botao mini disabled={i.id === l.padrao} onClick={async () => pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/padrao', { id: i.id })))}>padrão</Botao>
+                  <Botao mini disabled={!!i.auto} title={i.auto ? 'automática: vem da conta, não se edita' : ''} onClick={() => setForm({ ...i, chave: '' })}>editar</Botao>
+                  <Botao mini tipo="perigo" disabled={!!i.auto} title={i.auto ? 'automática: some se a conta sair do PC' : ''} onClick={() => setTirar(i)}>tirar</Botao>
+                </div>
               </td>
             </tr>
           ))}
