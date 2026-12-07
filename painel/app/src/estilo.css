@@ -350,3 +350,11 @@ a { color: var(--azul); }
 
 .teste-win { display: grid; gap: 8px; }
 .saida-teste { margin: 0; max-height: 320px; overflow: auto; background: var(--fundo); border: 1px solid var(--linha-forte); padding: 8px 10px; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.opcoes-readme { border: 1px dashed var(--ambar); padding: 8px 10px; margin-bottom: 10px; display: grid; gap: 6px; }
+.opcoes-readme p { margin: 0; font-size: 12px; }
+.opcoes-readme .opcao { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; padding: 4px 6px; border: 1px solid transparent; }
+.opcoes-readme .opcao.sel { border-color: var(--verde); background: var(--verde-fundo); }
+.opcoes-readme .opcao > span { display: grid; gap: 2px; min-width: 0; }
+.opcoes-readme code { color: var(--azul); overflow-wrap: anywhere; }
+.opcoes-readme .mudo { font-size: 11px; overflow-wrap: anywhere; }

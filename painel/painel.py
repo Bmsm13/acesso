@@ -395,12 +395,20 @@ def resolver(texto):
         readme = gh_api(f"repos/{dono}/{repo}/readme", cru=True)
     except Exception:
         readme = ""
-    for achado in CMD_IRM.findall(readme):
-        achado = achado.rstrip(".,;")
-        if not achado.startswith("http"):
-            achado = "https://" + achado
-        if "github.com" not in achado or "raw" in achado:
-            return {"url": achado, "nome": nome, "desc": desc, "origem": "comando irm do README"}
+    # todos os comandos irm/iwr do README, na ordem, com a linha onde aparecem (o README pode ter mais de um)
+    opcoes, vistos = [], set()
+    for linha in readme.splitlines():
+        for achado in CMD_IRM.findall(linha):
+            achado = achado.rstrip(".,;")
+            if not achado.startswith("http"):
+                achado = "https://" + achado
+            if ("github.com" in achado and "raw" not in achado) or achado in vistos:
+                continue
+            vistos.add(achado)
+            opcoes.append({"url": achado, "linha": re.sub(r"\s+", " ", linha.strip(" `>*-"))[:160]})
+    if opcoes:
+        return {"url": opcoes[0]["url"], "nome": nome, "desc": desc,
+                "origem": "comando irm do README" + (f" (1 de {len(opcoes)})" if len(opcoes) > 1 else ""), "opcoes": opcoes}
     # sem comando no README: um .ps1 na raiz do repositorio
     try:
         arquivos = gh_api(f"repos/{dono}/{repo}/contents")
@@ -456,10 +464,16 @@ def conferir(url):
     try:
         _, tipo, texto = baixar(url)
     except Exception as e:
-        return False, f"O link nao respondeu: {e}", ""
-    inicio = texto.lstrip()[:200].lower()
-    if "text/html" in tipo or inicio.startswith(("<!doctype", "<html")):
-        return False, "O link devolve uma pagina de site, nao um script. Use o link que vai no irm.", texto[:3000]
+        return False, f"O link nao respondeu daqui ({e}). Pode ser o site fora do ar ou bloqueando robos: confirme com 'testar no windows'.", ""
+    # Decide pelo CONTEUDO, nao pelo rotulo (Content-Type): tem site que serve o script como text/html,
+    # com HTML so dentro dos comentarios (# <b>...</b>) para ficar bonito no navegador.
+    inicio = texto.lstrip()[:300].lower()
+    if inicio.startswith(("<!doctype", "<html", "<head", "<body", "<?xml")) or re.match(r"<(meta|script|div|title)\b", inicio):
+        return False, ("Daqui o painel recebeu uma pagina de site, nao um script. Pode ser link errado (o do site do projeto, "
+                       "de download ou de releases), ou o site so entrega o script ao PowerShell de verdade. "
+                       "Confirme com 'testar no windows': se la aparecer SINTAXE: OK, pode publicar."), texto[:3000]
+    if not texto.strip():
+        return False, "O link respondeu vazio.", ""
     return True, "", texto
 
 

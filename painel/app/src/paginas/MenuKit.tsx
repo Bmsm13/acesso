@@ -386,7 +386,18 @@ function Fonte({ passo, scripts, mudar, comNome }: { passo: Passo; scripts: Scri
             onChange={e => setTexto(e.target.value)} onPaste={e => resolver(e.clipboardData.getData('text'))} onBlur={() => texto !== passo.url && resolver(texto)} />
           {procurando && <p className="resolvido mudo">procurando o script...</p>}
           {erro && <p className="resolvido txt-erro">{erro}</p>}
-          {(achado || passo.url) && <p className="resolvido">script: <code>{achado?.url ?? passo.url}</code>{achado?.origem && <span className="mudo"> ({achado.origem})</span>}</p>}
+          {(achado || passo.url) && <p className="resolvido">script: <code>{passo.url ?? achado?.url}</code>{achado?.origem && !(achado.opcoes && achado.opcoes.length > 1) && <span className="mudo"> ({achado.origem})</span>}</p>}
+          {achado?.opcoes && achado.opcoes.length > 1 && (
+            <div className="opcoes-readme">
+              <p className="txt-alerta">O README tem {achado.opcoes.length} comandos diferentes. Escolha qual o kit vai rodar:</p>
+              {achado.opcoes.map(o => (
+                <label key={o.url} className={`opcao ${passo.url === o.url ? 'sel' : ''}`}>
+                  <input type="radio" name={`readme-${achado.url}`} checked={passo.url === o.url} onChange={() => mudar({ ...passo, url: o.url, script: undefined })} />
+                  <span><code>{o.url}</code><span className="mudo">{o.linha}</span></span>
+                </label>
+              ))}
+            </div>
+          )}
         </>
       ) : (
         <label className="campo">

@@ -26,7 +26,7 @@ export type Cliente = {
 
 export type Terceiro = { nome: string; desc: string; url: string };
 
-export type Resolvido = { url: string; nome: string; desc: string; origem: string };
+export type Resolvido = { url: string; nome: string; desc: string; origem: string; opcoes?: { url: string; linha: string }[] };
 
 export type ItemConfig = { nome: string; ok: boolean; valor: string };
 
