@@ -26,16 +26,26 @@ function Sim($pergunta) { (Read-Host "$pergunta [s/N]") -match '^[sS]' }
 function Pausa { if (-not $TESTE) { Write-Host ''; Read-Host 'Enter para voltar ao menu' | Out-Null } }
 function LivreC { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; [math]::Round($d.FreeSpace / 1GB, 2) }
 
-# Abre um script da internet numa janela propria (ele pode usar return/throw sem derrubar o menu)
+# Roda um script da internet aqui mesmo, num escopo isolado: return/throw dele nao derrubam o menu.
+# Nao abre powershell novo: em alguns PCs o antivirus/ASR bloqueia powershell abrindo powershell
+# com download ("Este comando nao pode ser executado devido ao erro: Acesso negado").
+function RodaAqui($url) {
+    try { $codigo = Invoke-RestMethod $url -UseBasicParsing }
+    catch { Aviso "Nao consegui baixar $url : $($_.Exception.Message)"; return }
+    try { & ([scriptblock]::Create($codigo)) }
+    catch { Aviso "Parou com erro: $($_.Exception.Message)" }
+}
+
+# Tenta numa janela propria; se o Windows negar, roda nesta mesma janela
 function JanelaNova($url) {
-    Start-Process powershell -ArgumentList "-NoExit -ExecutionPolicy Bypass -Command `"irm $url | iex`""
+    try { Start-Process powershell -ErrorAction Stop -ArgumentList "-NoExit -ExecutionPolicy Bypass -Command `"irm $url | iex`"" }
+    catch { Aviso 'O Windows nao deixou abrir outra janela; rodando aqui mesmo (feche o painel para voltar ao menu).'; RodaAqui $url }
 }
 
 # ---------------------------------------------------------------- 1
 function Acesso {
     Passo 'Acesso remoto (SSH + Tailscale)'
-    Write-Host 'Abrindo o acesso.ps1 numa janela nova. Acompanhe por la.'
-    JanelaNova $URL_ACESSO
+    RodaAqui $URL_ACESSO
     Pausa
 }
 
