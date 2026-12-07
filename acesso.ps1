@@ -193,5 +193,5 @@ Write-Host '================ PRONTO ================' -ForegroundColor Green
 Write-Host ('IP Tailscale: ' + $ip)
 Write-Host ('Usuario:      ' + $logado)
 Write-Host ('Nome do PC:   ' + $pc)
-Write-Host 'Pode fechar esta janela.'
+if ($env:KIT_DENTRO) { Write-Host 'Acesso liberado. Volte ao menu do kit.' } else { Write-Host 'Pode fechar esta janela.' }
 Write-Host '========================================' -ForegroundColor Green

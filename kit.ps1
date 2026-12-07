@@ -179,15 +179,15 @@ function RodaAqui($url, $semIA) {
         if (-not $semIA) { AjudaIA "baixar o script $url" "nenhum caminho conseguiu baixar (rede, DNS seguro, TLS e proxy ja tentados)" '' $null }
         return
     }
-    $antes = $Error.Count
     $parou = $null
+    $env:KIT_DENTRO = '1'   # o script sabe que roda dentro do kit (ex.: o acesso nao diz "pode fechar a janela")
     try { & ([scriptblock]::Create($codigo)) }
     catch { $parou = $_; Aviso "Parou com erro: $($_.Exception.Message)" }
-    # erro que para o script, ou erros que o script mostrou e seguiu em frente
-    $novos = @($Error | Select-Object -First ([math]::Max(0, $Error.Count - $antes)))
-    if (-not $semIA -and ($parou -or $novos.Count)) {
-        $txt = (@($parou) + $novos | Where-Object { $_ } | Select-Object -First 4 | ForEach-Object {
-            "$($_.Exception.Message) (linha $($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim()))" }) -join "`n"
+    finally { Remove-Item Env:KIT_DENTRO -EA 0 }
+    # so oferece a IA quando o script PAROU com erro. Erro que o proprio script tratou (try/catch,
+    # SilentlyContinue) tambem entra no $Error do PowerShell e nao e falha: nao conta.
+    if (-not $semIA -and $parou) {
+        $txt = "$($parou.Exception.Message) (linha $($parou.InvocationInfo.ScriptLineNumber): $("$($parou.InvocationInfo.Line)".Trim()))"
         AjudaIA "rodar o script $url" $txt $codigo $url
     }
 }
