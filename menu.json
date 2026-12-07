@@ -38,28 +38,8 @@
     },
     {
       "tipo": "submenu",
-      "nome": "Scripts de terceiros",
-      "itens": [
-        {
-          "tipo": "script",
-          "nome": "WinUtil (Chris Titus)",
-          "desc": "programas, ajustes, atualizacoes, debloat",
-          "url": "https://christitus.com/win",
-          "janela": true
-        },
-        {
-          "tipo": "script",
-          "nome": "TESTE CLAUDE ",
-          "desc": "TESTE CLAUDE ",
-          "url": "https://debloat.raphi.re/",
-          "janela": false
-        }
-      ]
-    },
-    {
-      "tipo": "submenu",
-      "nome": "IA no PC (Pi)",
-      "desc": "agente de IA no terminal, com modelo gratis",
+      "nome": "Agente (IA)",
+      "desc": "agente de IA no terminal.",
       "itens": [
         {
           "tipo": "interno",
@@ -74,6 +54,26 @@
           "nome": "Remover o Pi deste PC",
           "antes": [],
           "depois": []
+        }
+      ]
+    },
+    {
+      "tipo": "submenu",
+      "nome": "Scripts de terceiros",
+      "itens": [
+        {
+          "tipo": "script",
+          "nome": "WinUtil (Chris Titus)",
+          "desc": "programas, ajustes, atualizacoes, debloat",
+          "url": "https://christitus.com/win",
+          "janela": true
+        },
+        {
+          "tipo": "script",
+          "nome": "MASSGRAVE",
+          "desc": "ativa o Windows e o Office",
+          "url": "https://get.activated.win",
+          "janela": false
         }
       ]
     }
