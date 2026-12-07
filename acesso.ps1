@@ -212,7 +212,10 @@ if (-not $st -or $st.BackendState -ne 'Running') {
 $ip = (& $TS ip -4 | Select-Object -First 1)
 
 $dados = Info
-Avisar @{ tipo = 'pronto'; pc = $pc; usuario = $logado; ip = "$ip"; info = $dados } | Out-Null
+# identidade do servidor SSH deste PC: o painel registra antes de conectar e o SSH nao pergunta "are you sure"
+$hostKey = ''
+try { $hostKey = (Get-Content 'C:\ProgramData\ssh\ssh_host_ed25519_key.pub' -ErrorAction Stop | Select-Object -First 1).Trim() } catch {}
+Avisar @{ tipo = 'pronto'; pc = $pc; usuario = $logado; ip = "$ip"; info = $dados; hostkey = $hostKey } | Out-Null
 
 Write-Host ''
 Write-Host '================ PRONTO ================' -ForegroundColor Green

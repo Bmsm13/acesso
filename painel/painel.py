@@ -208,7 +208,18 @@ def abrir_ssh(c):
     if not shutil.which("kitty"):
         raise ValueError("kitty nao encontrado.")
     nome = c["apelido"] or c["host"]
-    subprocess.Popen(["kitty", "--title", f"SSH {nome}", "ssh", f"{c['usuario']}@{c['ip']}"],
+    # registra a identidade que o proprio PC mandou (acesso.ps1): o SSH nao pergunta e continua
+    # avisando se um dia ela mudar. Sem a identidade, aceita na primeira vez (accept-new).
+    hk = do_aviso().get(c["ip"], {}).get("hostkey", "")
+    kh = Path.home() / ".ssh/known_hosts"
+    if hk:
+        cod, out, _ = rodar("ssh-keygen", "-F", c["ip"], "-f", str(kh))
+        if hk.split()[1] not in out:
+            if out.strip():   # identidade antiga desse IP (PC reinstalado ou IP reaproveitado): troca pela nova
+                rodar("ssh-keygen", "-R", c["ip"], "-f", str(kh))
+            with open(kh, "a") as f:
+                f.write(f"{c['ip']} {hk}\n")
+    subprocess.Popen(["kitty", "--title", f"SSH {nome}", "ssh", "-o", "StrictHostKeyChecking=accept-new", f"{c['usuario']}@{c['ip']}"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 

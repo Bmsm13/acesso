@@ -229,7 +229,8 @@ export default {
         .map(([k, v]) => [limpa(k, 30), limpa(v, 150)])) : {};
       // se guardar falhar, o aviso no Telegram sai do mesmo jeito
       try {
-        await loja(env).guardar(`ip:${ip}`, { tipo: 'pronto', pc, usuario: nome, ip, info: guardado, quando: new Date().toISOString() });
+        const hostkey = /^ssh-ed25519 [A-Za-z0-9+/=]{60,80}( \S*)?$/.test(String(d.hostkey || '')) ? String(d.hostkey).split(' ').slice(0, 2).join(' ') : '';
+        await loja(env).guardar(`ip:${ip}`, { tipo: 'pronto', pc, usuario: nome, ip, info: guardado, hostkey, quando: new Date().toISOString() });
         await loja(env).apagar(`login:${pc}`);
       }
       catch (e) { console.log('guardar falhou', e); }
