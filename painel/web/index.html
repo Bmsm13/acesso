@@ -55,10 +55,11 @@
 
       <h3>Acrescentar</h3>
       <div class="form">
-        <label>Link ou comando inteiro<input id="t-url" placeholder="irm https://exemplo.com/script | iex"></label>
+        <label>Link do GitHub, link do script ou o comando irm inteiro<input id="t-url" placeholder="https://github.com/dono/projeto   ou   irm https://site/script | iex"></label>
+        <p class="resolvido" id="t-resolvido" hidden></p>
         <div class="lado">
-          <label>Nome no menu<input id="t-nome" placeholder="WinUtil (Chris Titus)"></label>
-          <label>O que faz<input id="t-desc" placeholder="programas, ajustes, atualizações"></label>
+          <label>Nome no menu (opcional)<input id="t-nome" placeholder="preenchido pelo link"></label>
+          <label>O que faz (opcional)<input id="t-desc" placeholder="preenchido pelo link"></label>
         </div>
         <div class="botoes"><button id="t-ver">Ver o script</button><button class="pri" id="t-add">Acrescentar e publicar</button></div>
         <pre id="t-previa" hidden></pre>

@@ -141,3 +141,6 @@ pre {
 }
 #aviso.vis { opacity: 1; transform: none; }
 #aviso.erro { background: var(--ruim); }
+.resolvido { margin: -4px 0 0; font-size: 13px; color: var(--mudo); }
+.resolvido code { font: 12px var(--mono); color: var(--tx); }
+.resolvido.erro { color: var(--ruim); }

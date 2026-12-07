@@ -188,6 +188,25 @@ $('#tabela-terceiros tbody').addEventListener('click', async e => {
     desenharTerceiros(r.lista); aviso(r.msg);
   } catch (err) { aviso(err.message, true); }
 });
+// colou o link: descobre o script, o nome e a descricao e preenche o que estiver vazio
+let ultimoResolvido = '';
+async function resolverLink() {
+  const v = $('#t-url').value.trim(), info = $('#t-resolvido');
+  if (!v || v === ultimoResolvido) return;
+  ultimoResolvido = v;
+  info.hidden = false; info.className = 'resolvido'; info.textContent = 'Procurando o script...';
+  try {
+    const r = await enviar('/api/terceiros/resolver', { url: v });
+    if ($('#t-url').value.trim() !== v) return;
+    if (!$('#t-nome').value) $('#t-nome').value = r.nome;
+    if (!$('#t-desc').value) $('#t-desc').value = r.desc;
+    info.innerHTML = `Script: <code>${esc(r.url)}</code>${r.origem ? ' <span>(' + esc(r.origem) + ')</span>' : ''}`;
+  } catch (e) { info.className = 'resolvido erro'; info.textContent = e.message; }
+}
+$('#t-url').addEventListener('paste', () => setTimeout(resolverLink, 0));
+$('#t-url').addEventListener('change', resolverLink);
+$('#t-url').addEventListener('input', () => { if (!$('#t-url').value.trim()) { $('#t-resolvido').hidden = true; ultimoResolvido = ''; } });
+
 $('#t-ver').onclick = async () => {
   const p = $('#t-previa');
   aviso('Baixando...');
@@ -204,7 +223,7 @@ $('#t-add').onclick = async () => {
     const j = await enviar('/api/terceiros/adicionar', { url: $('#t-url').value, nome: $('#t-nome').value, desc: $('#t-desc').value });
     desenharTerceiros(j.lista); aviso(j.msg);
     $('#t-url').value = $('#t-nome').value = $('#t-desc').value = '';
-    $('#t-previa').hidden = true;
+    $('#t-previa').hidden = true; $('#t-resolvido').hidden = true; ultimoResolvido = '';
   } catch (e) { aviso(e.message, true); }
   finally { b.disabled = false; }
 };

@@ -176,6 +176,65 @@ def extrair_url(texto):
     return m.group(0) if m else None
 
 
+def gh_api(caminho, cru=False):
+    """GitHub API pelo gh (logado: 5000 pedidos/h); sem gh, direto (60/h)."""
+    if shutil.which("gh"):
+        cmd = ["gh", "api", caminho] + (["-H", "Accept: application/vnd.github.raw"] if cru else [])
+        cod, out, _ = rodar(*cmd, timeout=20)
+        if cod == 0:
+            return out if cru else json.loads(out)
+    req = urllib.request.Request(f"https://api.github.com/{caminho}",
+                                 headers={"Accept": "application/vnd.github.raw" if cru else "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        t = r.read().decode("utf-8", "replace")
+    return t if cru else json.loads(t)
+
+
+CMD_IRM = re.compile(r"(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\s+[\"'(]*(https?://[^\s\"'|)`<>]+)", re.I)
+
+
+def resolver(texto):
+    """Do que foi colado (link do GitHub, link do script ou o irm inteiro) tira o link do script, um nome e uma descricao."""
+    url = extrair_url(texto)
+    if not url:
+        raise ValueError("Nao achei um link.")
+    m = re.match(r"https?://github\.com/([^/\s]+)/([^/\s#?]+)(?:/(?:blob|raw)/([^/]+)/(\S+))?", url)
+    if not m:
+        partes = [p for p in re.sub(r"^https?://", "", url).split("?")[0].split("/") if p]
+        nome = partes[0] if len(partes) == 1 else f"{partes[-1]} ({partes[0]})"
+        return {"url": url, "nome": nome, "desc": "", "origem": ""}
+
+    dono, repo = m.group(1), m.group(2).removesuffix(".git")
+    try:
+        info = gh_api(f"repos/{dono}/{repo}")
+    except Exception:
+        raise ValueError(f"Repositorio {dono}/{repo} nao encontrado no GitHub.")
+    nome, desc = f"{info.get('name', repo)} ({dono})", re.sub(r"\s+\S*$", "", (info.get("description") or "")[:100]) if len(info.get("description") or "") > 100 else (info.get("description") or "")
+    if m.group(3):  # link de um arquivo: vira o link cru
+        return {"url": f"https://raw.githubusercontent.com/{dono}/{repo}/{m.group(3)}/{m.group(4)}",
+                "nome": nome, "desc": desc, "origem": "arquivo do repositorio"}
+    # link do repositorio: o comando costuma estar no README
+    try:
+        readme = gh_api(f"repos/{dono}/{repo}/readme", cru=True)
+    except Exception:
+        readme = ""
+    for achado in CMD_IRM.findall(readme):
+        achado = achado.rstrip(".,;")
+        if "github.com" not in achado or "raw" in achado:
+            return {"url": achado, "nome": nome, "desc": desc, "origem": "comando irm do README"}
+    # sem comando no README: um .ps1 na raiz do repositorio
+    try:
+        arquivos = gh_api(f"repos/{dono}/{repo}/contents")
+        ps1 = [a for a in arquivos if a.get("name", "").lower().endswith(".ps1")]
+    except Exception:
+        ps1 = []
+    if len(ps1) == 1:
+        return {"url": ps1[0]["download_url"], "nome": nome, "desc": desc, "origem": f"arquivo {ps1[0]['name']} do repositorio"}
+    raise ValueError("Esse repositorio nao mostra um comando irm no README"
+                     + (f" e tem {len(ps1)} arquivos .ps1" if ps1 else "")
+                     + ". Abra o README dele e cole o comando irm.")
+
+
 def conferir(url):
     """Baixa e devolve (ok, aviso, texto)."""
     try:
@@ -319,22 +378,23 @@ class H(BaseHTTPRequestHandler):
             abrir_ssh(c)
             return {"msg": f"Terminal aberto: ssh {c['usuario']}@{c['ip']}"}
 
+        if rota == "/api/terceiros/resolver":
+            return resolver(d.get("url", ""))
         if rota == "/api/terceiros/ver":
-            url = extrair_url(d.get("url", ""))
-            if not url:
-                raise ValueError("Nao achei um link.")
+            url = resolver(d.get("url", ""))["url"]
             ok, aviso, texto = conferir(url)
             return {"url": url, "ok": ok, "aviso": aviso, "texto": texto[:60000]}
 
         with TRAVA:
             cab, itens = ler_lista()
             if rota == "/api/terceiros/adicionar":
-                nome, desc = d.get("nome", "").strip(), d.get("desc", "").strip()
-                url = extrair_url(d.get("url", ""))
-                if not nome or not url:
-                    raise ValueError("Preencha nome e link.")
-                if "|" in nome + desc:
-                    raise ValueError("Nome e descricao nao podem ter |.")
+                r = resolver(d.get("url", ""))
+                url = r["url"]
+                nome = d.get("nome", "").strip() or r["nome"]
+                desc = d.get("desc", "").strip() or r["desc"]
+                nome, desc = nome.replace("|", "/"), desc.replace("|", "/")
+                if re.search(r"activat|ativador|activated\.win|\bkms\b", f"{nome} {desc} {url} {d.get('url', '')}", re.I):
+                    raise ValueError("Parece ativador de Windows/Office. Nao entra na lista.")
                 if any(i["url"] == url for i in itens):
                     raise ValueError("Esse link ja esta na lista.")
                 ok, aviso, _ = conferir(url)
