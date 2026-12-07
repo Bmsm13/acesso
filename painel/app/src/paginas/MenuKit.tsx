@@ -125,7 +125,7 @@ export default function MenuKit() {
       <div className="dividido largo">
         <div>
           <div className="acoes topo-arvore">
-            <Botao onClick={() => novo('script')}>+ script</Botao>
+            <Botao onClick={() => novo('script')}>+ link ou script</Botao>
             <Botao onClick={() => novo('submenu')}>+ submenu</Botao>
             <Botao onClick={() => novo('sequencia')}>+ sequência</Botao>
             <span className="mudo dica">arraste para mudar a ordem ou para dentro de um submenu · {atual?.tipo === 'submenu' ? `entra dentro de "${atual.nome}"` : sel ? 'entra abaixo do selecionado' : 'entra no fim'}</span>
@@ -143,7 +143,7 @@ export default function MenuKit() {
 
         {atual && sel ? (
           <Editor key={sel.join('.')} it={atual} scripts={scripts} mudar={c => mudarItem(sel, c)} tirar={() => tirar(sel)} />
-        ) : <div className="ficha vazia">escolha um item da árvore para editar, ou use + script / + submenu / + sequência</div>}
+        ) : <div className="ficha vazia">escolha um item da árvore para editar, ou use + link ou script / + submenu / + sequência</div>}
       </div>
 
       <Modal titulo="pontos de atenção" aberto={alertas !== null} fechar={() => setAlertas(null)}>
@@ -251,6 +251,7 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
       {it.tipo === 'script' && (
         <>
           <h3>o que roda</h3>
+          <p className="ajuda">Cole o link do repositório no GitHub: o painel acha sozinho o comando irm no README dele. Também vale o link direto do script ou o irm inteiro.</p>
           <Fonte passo={{ nome: it.nome, url: it.url, script: it.script }} scripts={scripts}
             mudar={p => mudar({ url: p.url || undefined, script: p.script || undefined, ...(it.nome === 'novo script' && p.nome ? { nome: p.nome } : {}) })} />
           <label className="marca"><input type="checkbox" checked={!!it.janela} onChange={e => mudar({ janela: e.target.checked || undefined })} /> abrir em outra janela (para programas com tela própria, como o WinUtil)</label>
@@ -265,7 +266,7 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
         </>
       )}
 
-      {it.tipo === 'submenu' && <p className="ajuda">Com o submenu selecionado, + script / + submenu / + sequência entram dentro dele.</p>}
+      {it.tipo === 'submenu' && <p className="ajuda">Com o submenu selecionado, + link ou script / + submenu / + sequência entram dentro dele.</p>}
 
       {it.tipo !== 'interno' && (
         <div className="acoes"><Botao tipo="perigo" onClick={() => setConfirmar(true)}>tirar do menu</Botao></div>
