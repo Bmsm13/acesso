@@ -17,6 +17,9 @@ export type Cliente = {
   telefone: string;
   notas: string;
   historico: { quando: string; texto: string }[];
+  usuario_origem: string;
+  info: Record<string, string>;
+  info_quando: string;
   oculto: boolean;
   remocao: Remocao | null;
 };

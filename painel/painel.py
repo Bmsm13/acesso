@@ -34,6 +34,8 @@ DADOS = Path.home() / ".local/share/bmsm-kit"
 FICHAS = DADOS / "clientes.json"
 SSH_CONFIG = Path.home() / ".ssh/config"
 CHAVE_PUB = Path.home() / ".ssh/id_ed25519.pub"
+AVISO_ENV = DADOS / "aviso.env"            # PAINEL_TOKEN=... para ler o que o acesso.ps1 mandou ao bmsm.uk/aviso
+AVISO_URL = "https://bmsm.uk/aviso"
 TS_CHAVE = DADOS / "tailscale.env"          # TS_API_KEY=tskey-api-... (600, fora do repo)
 TRAVA_PENDENTES = DADOS / "pendentes.lock"
 URL_REMOVER = "https://raw.githubusercontent.com/Bmsm13/acesso/main/remover.ps1"
@@ -91,12 +93,32 @@ def usuarios_ssh_config():
     return out
 
 
+_aviso = {"quando": 0.0, "dados": {}, "erro": ""}
+
+
+def do_aviso():
+    """ip -> {usuario, pc, info, quando}: o ultimo 'pronto' de cada PC, guardado pelo worker do bmsm.uk/aviso.
+    Cache de 60 s; sem token ou sem rede devolve o que tinha."""
+    if time.time() - _aviso["quando"] < 60:
+        return _aviso["dados"]
+    _aviso["quando"] = time.time()
+    try:
+        token = next(l.split("=", 1)[1].strip() for l in AVISO_ENV.read_text().splitlines() if l.startswith("PAINEL_TOKEN="))
+        req = urllib.request.Request(AVISO_URL, headers={"Authorization": f"Bearer {token}", "User-Agent": "bmsm-kit"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            _aviso["dados"] = {p["ip"]: p for p in json.loads(r.read())}
+        _aviso["erro"] = ""
+    except Exception as e:
+        _aviso["erro"] = str(e) or e.__class__.__name__
+    return _aviso["dados"]
+
+
 def clientes():
     cod, out, err = rodar("tailscale", "status", "--json")
     if cod != 0:
         raise RuntimeError(f"tailscale status falhou: {err.strip() or out.strip()}")
     st = json.loads(out)
-    fichas, doconfig = ler_fichas(), usuarios_ssh_config()
+    fichas, doconfig, aviso = ler_fichas(), usuarios_ssh_config(), do_aviso()
     lista = []
     for p in (st.get("Peer") or {}).values():
         if "tag:cliente" not in (p.get("Tags") or []):
@@ -104,6 +126,8 @@ def clientes():
         host = p.get("HostName", "")
         f = fichas.get(p["ID"], {})
         visto = p.get("LastSeen", "")
+        ip = (p.get("TailscaleIPs") or [""])[0]
+        av = aviso.get(ip, {})
         lista.append({
             "id": p["ID"],
             "host": host,
@@ -113,7 +137,11 @@ def clientes():
             "online": bool(p.get("Online")),
             "visto": "" if visto.startswith("0001") else visto,
             "apelido": f.get("apelido", ""),
-            "usuario": f.get("usuario") or doconfig.get(host.lower(), ""),
+            # ordem: o que voce escreveu na ficha > ~/.ssh/config > o que o acesso.ps1 mandou
+            "usuario": f.get("usuario") or doconfig.get(host.lower(), "") or av.get("usuario", ""),
+            "usuario_origem": "ficha" if f.get("usuario") else "ssh config" if doconfig.get(host.lower()) else "acesso.ps1" if av.get("usuario") else "",
+            "info": av.get("info", {}),
+            "info_quando": av.get("quando", ""),
             "telefone": f.get("telefone", ""),
             "notas": f.get("notas", ""),
             "historico": f.get("historico", []),
@@ -461,6 +489,10 @@ def config():
         item("Chave da API do Tailscale", False, "nao configurada: sem ela nao da para tirar PC da rede")
     cod, out, _ = rodar("systemctl", "--user", "is-active", "bmsm-kit-pendentes.timer")
     item("Remocoes pendentes (timer)", out.strip() == "active", f"bmsm-kit-pendentes.timer {out.strip() or 'ausente'}")
+    do_aviso()
+    n = len(_aviso["dados"])
+    item("Dados do acesso.ps1 (bmsm.uk/aviso)", not _aviso["erro"],
+         _aviso["erro"] or f"{n} PC(s) com dados guardados. Chega a cada vez que alguem roda o acesso.")
     item("Fichas dos clientes", True, f"{FICHAS} (so neste PC, fora do repositorio)")
     return itens
 

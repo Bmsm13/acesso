@@ -213,3 +213,5 @@ td .estado:has(+ *) { margin-right: 8px; }
 .erro .tipo, .ultima.erro, .linha.erro { color: var(--vermelho); }
 .info .tipo { color: var(--azul); }
 .ao-lado { margin-left: 12px; }
+.dados.info { grid-template-columns: 130px 1fr; }
+.dados.info dt { text-transform: lowercase; }

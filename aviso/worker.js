@@ -1,6 +1,31 @@
 // bmsm.uk/aviso -> Telegram (@cpxservidor_bot, grupo do Wesley)
 // Recebe do acesso.ps1 o link de login do Tailscale e os dados do PC.
 // Token do bot e ID do grupo ficam como "secret" no Worker, nunca no script publico.
+// Guarda tambem o ultimo "pronto" de cada PC (usuario, modelo, disco...) num Durable Object, para o
+// painel local (bmsm-kit) ler: GET bmsm.uk/aviso com "Authorization: Bearer <PAINEL_TOKEN>".
+import { DurableObject } from 'cloudflare:workers';
+
+const NOVENTA_DIAS = 90 * 86400 * 1000;
+export class PCs extends DurableObject {
+  async guardar(chave, dados) {
+    await this.ctx.storage.put(chave, dados);
+    // limpa quem nao aparece ha mais de 90 dias
+    const todos = await this.ctx.storage.list();
+    for (const [k, v] of todos) if (Date.now() - Date.parse(v.quando) > NOVENTA_DIAS) await this.ctx.storage.delete(k);
+  }
+  async todos() {
+    return [...(await this.ctx.storage.list()).values()];
+  }
+}
+const loja = env => env.PCS.get(env.PCS.idFromName('pcs'));
+
+// compara sem vazar tempo
+function igual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}
 const limpa = (v, n = 120) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
 
 const tg = (env, metodo, corpo) => fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/${metodo}`, {
@@ -68,6 +93,10 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/tg' && req.method === 'POST') return telegram(req, env);
+    if (req.method === 'GET' && req.headers.get('authorization')) {
+      if (!igual(req.headers.get('authorization'), `Bearer ${env.PAINEL_TOKEN}`)) return new Response('nao\n', { status: 403 });
+      return Response.json(await loja(env).todos());
+    }
     if (req.method !== 'POST') return new Response('ok\n');
     if (await excedeu(req)) return new Response('muitos pedidos, espere 1 minuto\n', { status: 429 });
     let d;
@@ -87,6 +116,11 @@ export default {
       const ip = limpa(d.ip, 40);
       const info = (d.info && typeof d.info === 'object') ? Object.entries(d.info).slice(0, 25)
         .map(([k, v]) => `${limpa(k, 30)}: ${limpa(v, 150)}`).join('\n') : '';
+      const guardado = (d.info && typeof d.info === 'object') ? Object.fromEntries(Object.entries(d.info).slice(0, 25)
+        .map(([k, v]) => [limpa(k, 30), limpa(v, 150)])) : {};
+      // se guardar falhar, o aviso no Telegram sai do mesmo jeito
+      try { await loja(env).guardar(`ip:${ip}`, { pc, usuario: nome, ip, info: guardado, quando: new Date().toISOString() }); }
+      catch (e) { console.log('guardar falhou', e); }
       texto = `🟢 ${pc} conectado\nIP Tailscale: ${ip}\n\n${info || 'Usuario: ' + usuario}\n\nssh "${nome}@${ip}"`;
     } else if (d.tipo === 'erro') {
       texto = `🔴 ${pc}: ${limpa(d.msg, 300)}`;

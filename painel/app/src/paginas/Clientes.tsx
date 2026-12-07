@@ -151,9 +151,18 @@ function Ficha({ c, recarregar }: { c: Cliente; recarregar: () => Promise<void> 
         <dt>id</dt><dd className="mudo">{c.id}</dd>
       </dl>
 
+      {Object.keys(c.info).length > 0 && (
+        <>
+          <h3>o que o acesso.ps1 mandou <span className="mudo">· há {quando(c.info_quando)}</span></h3>
+          <dl className="dados info">
+            {Object.entries(c.info).map(([k, v]) => [<dt key={k + 't'}>{k.toLowerCase()}</dt>, <dd key={k + 'd'}>{v}</dd>])}
+          </dl>
+        </>
+      )}
+
       <div className="grade-2">
         <Campo rotulo="apelido" placeholder={c.host} value={f.apelido} onChange={e => setF({ ...f, apelido: e.target.value })} />
-        <Campo rotulo="usuário do windows" placeholder="para o ssh" value={f.usuario} onChange={e => setF({ ...f, usuario: e.target.value })} />
+        <Campo rotulo={`usuário do windows${c.usuario_origem && f.usuario === c.usuario ? ' · ' + c.usuario_origem : ''}`} placeholder="vem sozinho do acesso.ps1" value={f.usuario} onChange={e => setF({ ...f, usuario: e.target.value })} />
       </div>
       <Campo rotulo="telefone" value={f.telefone} onChange={e => setF({ ...f, telefone: e.target.value })} />
       <Area rotulo="notas" value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} />
