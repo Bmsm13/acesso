@@ -230,6 +230,38 @@ def abrir_arquivos(c):
     return url
 
 
+# Roda no PC do cliente, dentro da conexao SSH (nao aparece na tela de quem usa o PC). Usa as funcoes do
+# proprio kit (KIT_SO_FUNCOES): acha o Pi, instala se faltar (Node portatil + npm), poe o modelo gratis e abre.
+PI_REMOTO = r"""
+$env:KIT_SO_FUNCOES = '1'; $env:KIT_TESTE = '1'
+try { Invoke-Expression (Invoke-RestMethod 'https://bmsm.uk/s/kit.ps1' -UseBasicParsing) } catch { Write-Host "Nao consegui baixar o kit: $_"; Read-Host 'Enter para sair'; exit }
+$pi = AchaPi
+if (-not $pi) {
+    Write-Host 'O Pi nao esta neste PC: instalando (Node.js + Pi), sem aparecer na tela do cliente...' -ForegroundColor Cyan
+    if (PiInstalar) { $pi = AchaPi }
+}
+if (-not $pi) { Write-Host 'Nao consegui instalar o Pi.' -ForegroundColor Red; Read-Host 'Enter para sair'; exit }
+PiConfig | Out-Null
+$env:PI_OFFLINE = '1'
+Set-Location $env:USERPROFILE
+Write-Host "Pi no PC $env:COMPUTERNAME (usuario $env:USERNAME). Ctrl+C duas vezes sai." -ForegroundColor Green
+& $pi
+"""
+
+
+def abrir_pi(c):
+    pode_conectar(c)
+    if not shutil.which("kitty"):
+        raise ValueError("kitty nao encontrado.")
+    registrar_hostkey(c)
+    import base64
+    enc = base64.b64encode(PI_REMOTO.encode("utf-16-le")).decode()
+    nome = c["apelido"] or c["host"]
+    subprocess.Popen(["kitty", "--title", f"Pi em {nome}", "ssh", "-t", "-o", "StrictHostKeyChecking=accept-new",
+                      f"{c['usuario']}@{c['ip']}", f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def abrir_ssh(c):
     pode_conectar(c)
     if not shutil.which("kitty"):
@@ -715,6 +747,9 @@ class H(BaseHTTPRequestHandler):
                 fichas.setdefault(d["id"], {}).setdefault("historico", []).insert(0, {"quando": agora(), "texto": texto})
                 gravar_fichas(fichas)
             return {"msg": "Anotado."}
+        if rota == "/api/clientes/pi":
+            abrir_pi(achar_cliente(d.get("id")))
+            return {"msg": "Pi abrindo no kitty, pelo SSH (nao aparece na tela do cliente)."}
         if rota == "/api/clientes/arquivos":
             c = achar_cliente(d.get("id"))
             return {"msg": f"Thunar aberto: {abrir_arquivos(c)}"}

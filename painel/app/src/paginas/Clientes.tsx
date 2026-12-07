@@ -183,6 +183,8 @@ function Ficha({ c, recarregar, rels }: { c: Cliente; recarregar: () => Promise<
           onClick={() => acao(() => enviar('/api/clientes/ssh', { id: c.id }))}>abrir ssh</Botao>
         <Botao disabled={!c.online || !c.usuario || mudou} title="abre o Thunar no disco do PC (SFTP)"
           onClick={() => acao(() => enviar('/api/clientes/arquivos', { id: c.id }))}>arquivos</Botao>
+        <Botao disabled={!c.online || !c.usuario || mudou} title="Pi no PC do cliente pelo SSH: não aparece na tela dele; instala se faltar"
+          onClick={() => acao(() => enviar('/api/clientes/pi', { id: c.id }))}>pi</Botao>
         <Botao disabled={!ssh} onClick={() => copiar(ssh)}>copiar ssh</Botao>
         <Botao tipo="perigo" onClick={() => setRemover(true)}>remover</Botao>
       </div>
