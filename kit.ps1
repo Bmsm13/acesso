@@ -29,20 +29,90 @@ function Sim($pergunta) { (Read-Host "$pergunta [s/N]") -match '^[sS]' }
 function Pausa { if (-not $TESTE) { Write-Host ''; Read-Host 'Enter para voltar ao menu' | Out-Null } }
 function LivreC { $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"; [math]::Round($d.FreeSpace / 1GB, 2) }
 
+# ---------------------------------------------------------------- baixar com plano B
+# Tenta baixar e, se falhar, ve POR QUE falhou e tenta o caminho que resolve aquele motivo:
+#   seguranca (TLS antigo)      -> liga TLS 1.2/1.3 e tenta de novo
+#   proxy da empresa pede login -> usa o login do Windows no proxy
+#   DNS/rede/tempo esgotado     -> curl.exe com DNS seguro (Cloudflare 1.1.1.1, depois Google)
+#   404/403/401 (link errado)   -> nao insiste: o problema e o link, nao o caminho
+function Baixar($url) {
+    $motivo = ''
+    function Tenta([scriptblock]$como) {
+        try { return @{ ok = $true; txt = (& $como) } }
+        catch {
+            $e = $_.Exception
+            while ($e.InnerException -and -not ($e -is [Net.WebException])) { $e = $e.InnerException }
+            $http = 0; try { $http = [int]$e.Response.StatusCode } catch {}
+            $st = if ($e -is [Net.WebException]) { [string]$e.Status } else { '' }
+            return @{ ok = $false; http = $http; st = $st; msg = $_.Exception.Message }
+        }
+    }
+    $r = Tenta { Invoke-RestMethod $url -UseBasicParsing -TimeoutSec 40 }
+    if ($r.ok) { return $r.txt }
+
+    if ($r.http -in 401, 403, 404, 410) {
+        Aviso "Nao consegui baixar $url : o site respondeu $($r.http) ($(@{401='pede login';403='acesso negado';404='o link nao existe mais';410='o link foi removido'}[$r.http]))."
+        Aviso 'Isto e problema do link, nao da internet: confira o endereco no painel.'
+        return $null
+    }
+    Write-Host "Primeira tentativa falhou ($($r.st) $($r.msg)). Tentando outros caminhos..." -ForegroundColor DarkGray
+
+    if ($r.st -in 'SecureChannelFailure', 'TrustFailure' -or $r.msg -match 'SSL|TLS|seguro|secure') {
+        Write-Host '  - ligando TLS 1.2/1.3' -ForegroundColor DarkGray
+        try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]'Tls13' }
+        catch { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 }
+        $r = Tenta { Invoke-RestMethod $url -UseBasicParsing -TimeoutSec 40 }
+        if ($r.ok) { return $r.txt }
+    }
+    if ($r.http -eq 407 -or $r.st -match 'Proxy') {
+        Write-Host '  - usando o login do Windows no proxy' -ForegroundColor DarkGray
+        [Net.WebRequest]::DefaultWebProxy.Credentials = [Net.CredentialCache]::DefaultNetworkCredentials
+        $r = Tenta { Invoke-RestMethod $url -UseBasicParsing -TimeoutSec 40 -UseDefaultCredentials }
+        if ($r.ok) { return $r.txt }
+    }
+    # DNS bloqueado pelo provedor, rede instavel, tempo esgotado: o curl.exe do Windows com DNS seguro
+    $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+    if (Test-Path $curl) {
+        foreach ($doh in 'https://1.1.1.1/dns-query', 'https://dns.google/dns-query') {
+            Write-Host "  - DNS seguro ($doh)" -ForegroundColor DarkGray
+            $tmp = Join-Path $env:TEMP ("kit-" + [guid]::NewGuid().ToString('N') + '.txt')
+            & $curl -fsSL --doh-url $doh --max-time 60 -o $tmp $url 2>$null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $tmp)) {
+                $txt = Get-Content $tmp -Raw -Encoding UTF8; Remove-Item $tmp -Force -EA 0
+                if ($txt) { Ok '  baixado pelo DNS seguro'; return $txt }
+            }
+            Remove-Item $tmp -Force -EA 0
+        }
+    } else {
+        Write-Host '  - curl.exe nao existe neste Windows (anterior ao 10 de 2018): sem DNS seguro' -ForegroundColor DarkGray
+    }
+    Aviso "Nao consegui baixar $url por nenhum caminho. Ultimo erro: $($r.msg)"
+    Aviso 'Confira a internet deste PC (abra um site no navegador) e tente de novo.'
+    return $null
+}
+
 # Roda um script da internet aqui mesmo, num escopo isolado: return/throw dele nao derrubam o menu.
 # Nao abre powershell novo: em alguns PCs o antivirus/ASR bloqueia powershell abrindo powershell
 # com download ("Este comando nao pode ser executado devido ao erro: Acesso negado").
 function RodaAqui($url) {
-    try { $codigo = Invoke-RestMethod $url -UseBasicParsing }
-    catch { Aviso "Nao consegui baixar $url : $($_.Exception.Message)"; return }
+    $codigo = Baixar $url
+    if ($null -eq $codigo) { return }
     try { & ([scriptblock]::Create($codigo)) }
     catch { Aviso "Parou com erro: $($_.Exception.Message)" }
 }
 
-# Tenta numa janela propria; se o Windows negar, roda nesta mesma janela
+# Programas com tela propria: baixa (com o plano B) e abre numa janela propria, ja como administrador.
+# Se o Windows negar abrir outra janela, roda nesta mesma.
 function JanelaNova($url) {
-    try { Start-Process powershell -ErrorAction Stop -ArgumentList "-NoExit -ExecutionPolicy Bypass -Command `"irm $url | iex`"" }
-    catch { Aviso 'O Windows nao deixou abrir outra janela; rodando aqui mesmo (feche o painel para voltar ao menu).'; RodaAqui $url }
+    $codigo = Baixar $url
+    if ($null -eq $codigo) { return }
+    $arq = Join-Path $env:TEMP ("kit-" + [guid]::NewGuid().ToString('N') + '.ps1')
+    Set-Content -Path $arq -Value $codigo -Encoding UTF8   # UTF-8 com BOM: o PowerShell 5.1 le acento certo
+    try { Start-Process powershell -ErrorAction Stop -ArgumentList "-NoExit -ExecutionPolicy Bypass -File `"$arq`"" }
+    catch {
+        Aviso 'O Windows nao deixou abrir outra janela; rodando aqui mesmo (feche o programa para voltar ao menu).'
+        try { & ([scriptblock]::Create($codigo)) } catch { Aviso "Parou com erro: $($_.Exception.Message)" }
+    }
 }
 
 # ---------------------------------------------------------------- 1
@@ -318,6 +388,8 @@ function Menu($itens, $titulo, $raiz) {
     }
 }
 
+if ($env:KIT_SO_FUNCOES -eq '1') { return }   # teste: so carrega as funcoes (. .\kit.ps1)
+
 # Menu: do GitHub (sempre o mais novo); KIT_MENU aponta um arquivo local (teste). Sem rede: so os internos.
 $PADRAO = @(
     @{ tipo = 'interno'; id = 'acesso';      nome = 'Liberar acesso remoto (SSH + Tailscale)' },
@@ -328,7 +400,11 @@ $PADRAO = @(
 ) | ForEach-Object { [pscustomobject]$_ }
 try {
     if ($env:KIT_MENU) { $menu = Get-Content $env:KIT_MENU -Raw -Encoding UTF8 | ConvertFrom-Json }
-    else { $menu = Invoke-RestMethod "$($BASE)menu.json?$(Get-Random)" -UseBasicParsing }
+    else {
+        $menu = Baixar "$($BASE)menu.json?$(Get-Random)"
+        if ($null -eq $menu) { throw 'sem rede' }
+        if ($menu -is [string]) { $menu = $menu | ConvertFrom-Json }
+    }
     $ITENS = @($menu.itens)
 } catch {
     Aviso "Nao consegui baixar o menu ($($_.Exception.Message)). Mostrando so as opcoes internas."

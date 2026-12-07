@@ -78,3 +78,25 @@ jobs:
           if (Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue) { throw 'regra do firewall continua' }
           if (Get-ScheduledTask -TaskName bmsm-remover-acesso -ErrorAction SilentlyContinue) { throw 'tarefa agendada ficou para tras' }
           'remocao: OK'
+      - name: Baixar com plano B (link bom, 404, DNS bloqueado, dominio inexistente)
+        shell: powershell
+        env:
+          KIT_TESTE: '1'
+          KIT_SO_FUNCOES: '1'
+        run: |
+          . .\kit.ps1
+          $bom = Baixar 'https://raw.githubusercontent.com/Bmsm13/acesso/main/remover.ps1'
+          if ($bom -notmatch 'REMOCAO-AGENDADA') { throw 'link bom nao baixou' }
+          'link bom: OK'
+          $nao = Baixar 'https://raw.githubusercontent.com/Bmsm13/acesso/main/nao-existe.ps1'
+          if ($null -ne $nao) { throw '404 deveria voltar vazio' }
+          '404: OK (nao insistiu)'
+          # simula provedor bloqueando o DNS: o hosts manda o dominio para lugar nenhum
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n0.0.0.0 christitus.com"
+          ipconfig /flushdns | Out-Null
+          $doh = Baixar 'https://christitus.com/win'
+          if (-not $doh -or $doh.Length -lt 1000) { throw 'nao contornou o DNS bloqueado' }
+          'DNS bloqueado: OK (baixou pelo DNS seguro)'
+          $sem = Baixar 'https://nao-existe-mesmo-bmsm-teste.invalid/x.ps1'
+          if ($null -ne $sem) { throw 'dominio inexistente deveria voltar vazio' }
+          'dominio inexistente: OK'
