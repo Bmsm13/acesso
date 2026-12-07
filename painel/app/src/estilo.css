@@ -215,3 +215,6 @@ td .estado:has(+ *) { margin-right: 8px; }
 .ao-lado { margin-left: 12px; }
 .dados.info { grid-template-columns: 130px 1fr; }
 .dados.info dt { text-transform: lowercase; }
+.alertas { list-style: none; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--ambar); color: var(--ambar); }
+.alertas li::before { content: '! '; font-weight: 700; }
+.alertas li + li { margin-top: 4px; }

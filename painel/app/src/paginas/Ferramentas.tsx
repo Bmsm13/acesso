@@ -43,7 +43,8 @@ function Terceiros() {
   const [achado, setAchado] = useState<Resolvido | null>(null);
   const [procurando, setProcurando] = useState(false);
   const [erroLink, setErroLink] = useState('');
-  const [previa, setPrevia] = useState<string | null>(null);
+  const [previa, setPrevia] = useState<{ texto: string; alertas: string[] } | null>(null);
+  const [confirmar, setConfirmar] = useState<string[] | null>(null);
   const [publicando, setPublicando] = useState(false);
   const ultimo = useRef('');
 
@@ -70,14 +71,26 @@ function Terceiros() {
   };
 
   const ver = async () => {
-    const r = await acao(() => enviar<{ ok: boolean; aviso: string; texto: string; url: string }>('/api/terceiros/ver', { url }),
+    const r = await acao(() => enviar<{ ok: boolean; aviso: string; texto: string; url: string; alertas: string[] }>('/api/terceiros/ver', { url }),
       r => (r.ok ? `script de ${r.url} baixado: leia antes, roda como administrador` : ''));
-    if (r) { setPrevia(r.texto || '(vazio)'); if (!r.ok) log(r.aviso, 'erro'); }
+    if (r) {
+      setPrevia({ texto: r.texto || '(vazio)', alertas: r.alertas || [] });
+      if (!r.ok) log(r.aviso, 'erro');
+      (r.alertas || []).forEach(a => log(`atenção: ${a}`, 'erro'));
+    }
   };
 
-  const publicar = async () => {
-    setPublicando(true);
-    const r = await acao(() => enviar<{ msg: string; lista: Terceiro[] }>('/api/terceiros/adicionar', { url, nome, desc }));
+  const publicar = async (confirmado = false) => {
+    setPublicando(true); setConfirmar(null);
+    let r: { msg: string; lista: Terceiro[] } | undefined;
+    try {
+      r = await enviar<{ msg: string; lista: Terceiro[] }>('/api/terceiros/adicionar', { url, nome, desc, confirmado });
+      log(r.msg);
+    } catch (e) {
+      const err = e as Error & { status?: number; dados?: { alertas?: string[] } };
+      if (err.status === 409 && err.dados?.alertas) setConfirmar(err.dados.alertas);   // so avisa: voce decide
+      else log(err.message, 'erro');
+    }
     setPublicando(false);
     if (r) {
       setLista(r.lista);
@@ -130,13 +143,31 @@ function Terceiros() {
         </div>
         <div className="acoes">
           <Botao disabled={!url.trim()} onClick={ver}>ver o script</Botao>
-          <Botao tipo="pri" disabled={!url.trim() || publicando} onClick={publicar}>{publicando ? 'publicando...' : 'acrescentar e publicar'}</Botao>
+          <Botao tipo="pri" disabled={!url.trim() || publicando} onClick={() => publicar()}>{publicando ? 'publicando...' : 'acrescentar e publicar'}</Botao>
         </div>
       </div>
 
       <Modal titulo="script" aberto={previa !== null} fechar={() => setPrevia(null)}>
-        <pre className="previa">{previa}</pre>
+        {previa && previa.alertas.length > 0 && <Alertas lista={previa.alertas} />}
+        <pre className="previa">{previa?.texto}</pre>
+      </Modal>
+
+      <Modal titulo="pontos de atenção" aberto={confirmar !== null} fechar={() => setConfirmar(null)}>
+        {confirmar && <Alertas lista={confirmar} />}
+        <p className="mudo">Isto é só um aviso. A decisão de publicar é sua.</p>
+        <div className="acoes">
+          <Botao onClick={() => setConfirmar(null)}>cancelar</Botao>
+          <Botao tipo="perigo" onClick={() => publicar(true)}>publicar mesmo assim</Botao>
+        </div>
       </Modal>
     </Secao>
+  );
+}
+
+function Alertas({ lista }: { lista: string[] }) {
+  return (
+    <ul className="alertas">
+      {lista.map(a => <li key={a}>{a}</li>)}
+    </ul>
   );
 }

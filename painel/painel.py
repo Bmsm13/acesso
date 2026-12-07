@@ -420,6 +420,24 @@ def resolver(texto):
                      + ". Abra o README dele e cole o comando irm.")
 
 
+# Alertas: so avisam. Quem decide se publica e voce (o painel pede confirmacao).
+ALERTAS = [
+    ("Ativador pirata de Windows/Office: ativa sem licenca (MAS, MSGuides, KMS de terceiros).",
+     re.compile(r"masver|Microsoft_Activation_Scripts|massgrave|activated\.win|MSGuides|ospp\.vbs\s*/sethst|slmgr(\.vbs)?\s*/skms|HWID_Activation|KMS38|Ohook|TSforge", re.I)),
+    ("Desliga o antivirus (Windows Defender).",
+     re.compile(r"Set-MpPreference\s+[^\n]*-Disable(RealtimeMonitoring|BehaviorMonitoring|IOAVProtection)\s+(\$true|1)|DisableAntiSpyware|Add-MpPreference\s+[^\n]*-ExclusionPath\s+['\"]?[A-Z]:\\\\?['\"]?\s", re.I)),
+    ("Baixa e executa um programa (.exe/.msi) de fora: confira de onde vem.",
+     re.compile(r"(Invoke-WebRequest|iwr|curl|wget|DownloadFile|Start-BitsTransfer)[^\n]+\.(exe|msi)\b", re.I)),
+    ("Codigo escondido em base64 (pode esconder o que o script faz de verdade).",
+     re.compile(r"-e(nc(odedcommand)?)?\s+[A-Za-z0-9+/=]{80,}|FromBase64String\([^)]{0,20}['\"][A-Za-z0-9+/=]{200,}", re.I)),
+]
+
+
+def alertas(texto, *extras):
+    alvo = "\n".join([texto, *extras])
+    return [msg for msg, rx in ALERTAS if rx.search(alvo)]
+
+
 def conferir(url):
     """Baixa e devolve (ok, aviso, texto)."""
     try:
@@ -505,6 +523,13 @@ TIPOS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".s
          ".woff2": "font/woff2", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json"}
 
 
+class Confirmar(Exception):
+    """Pede confirmacao na tela antes de seguir."""
+    def __init__(self, msg, alertas):
+        super().__init__(msg)
+        self.alertas = alertas
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -554,6 +579,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(400, {"erro": "json invalido"})
         try:
             return self.json(200, self.post(self.path, d))
+        except Confirmar as e:
+            return self.json(409, {"erro": str(e), "alertas": e.alertas})
         except (ValueError, LookupError, KeyError) as e:
             return self.json(400, {"erro": str(e)})
         except Exception as e:
@@ -599,7 +626,7 @@ class H(BaseHTTPRequestHandler):
         if rota == "/api/terceiros/ver":
             url = resolver(d.get("url", ""))["url"]
             ok, aviso, texto = conferir(url)
-            return {"url": url, "ok": ok, "aviso": aviso, "texto": texto[:60000]}
+            return {"url": url, "ok": ok, "aviso": aviso, "texto": texto[:60000], "alertas": alertas(texto, url) if ok else []}
 
         with TRAVA:
             cab, itens = ler_lista()
@@ -611,9 +638,12 @@ class H(BaseHTTPRequestHandler):
                 nome, desc = nome.replace("|", "/"), desc.replace("|", "/")
                 if any(i["url"] == url for i in itens):
                     raise ValueError("Esse link ja esta na lista.")
-                ok, aviso, _ = conferir(url)
+                ok, aviso, texto = conferir(url)
                 if not ok:
                     raise ValueError(aviso)
+                al = alertas(texto, url, nome, desc)
+                if al and not d.get("confirmado"):
+                    raise Confirmar("O script tem pontos de atencao.", al)
                 itens.append({"nome": nome, "desc": desc or "-", "url": url})
                 msg = gravar_lista(cab, itens, nome)
             elif rota == "/api/terceiros/remover":

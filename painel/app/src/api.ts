@@ -1,7 +1,7 @@
 // Fala com o painel.py. Toda resposta de erro vem como {erro: "..."}.
 async function tratar<T>(r: Response): Promise<T> {
   const j = await r.json().catch(() => ({ erro: `HTTP ${r.status}` }));
-  if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(j.erro || `HTTP ${r.status}`), { status: r.status, dados: j });
   return j as T;
 }
 
