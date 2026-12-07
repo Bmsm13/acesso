@@ -292,3 +292,12 @@ a { color: var(--azul); }
 .diff .dmenos .sinal { color: var(--vermelho); }
 .diff .dtrecho { color: var(--azul); background: var(--painel-2); padding-left: 10px; }
 .diff .digual { color: var(--mudo); }
+
+/* arrastar */
+.pega { color: var(--linha-forte); cursor: grab; user-select: none; }
+.no:hover .pega, .passo:hover .pega { color: var(--mudo); }
+[draggable='true'] { cursor: grab; }
+[draggable='true']:active { cursor: grabbing; }
+.solta-antes { box-shadow: inset 0 2px 0 var(--verde) !important; }
+.solta-depois { box-shadow: inset 0 -2px 0 var(--verde) !important; }
+.solta-dentro { outline: 1px dashed var(--verde); outline-offset: -1px; background: var(--verde-fundo); }

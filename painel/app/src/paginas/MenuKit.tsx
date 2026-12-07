@@ -23,6 +23,20 @@ const pegarItem = (m: Menu, c: Caminho): ItemMenu | null => {
 };
 const listaPai = (m: Menu, c: Caminho): ItemMenu[] => (c.length > 1 ? pegarItem(m, c.slice(0, -1))!.itens! : m.itens);
 
+// caminho de um item (pela referencia) depois de mexer na arvore
+const acharCaminho = (lista: ItemMenu[], alvo: ItemMenu, base: Caminho = []): Caminho | null => {
+  for (let i = 0; i < lista.length; i++) {
+    if (lista[i] === alvo) return [...base, i];
+    const dentro = lista[i].itens && acharCaminho(lista[i].itens!, alvo, [...base, i]);
+    if (dentro) return dentro;
+  }
+  return null;
+};
+
+export type Soltar = { c: Caminho; onde: 'antes' | 'depois' | 'dentro' };
+// arrastar 'origem' para antes/depois de 'alvo' ou para dentro dele (submenu)
+const prefixo = (a: Caminho, b: Caminho) => a.length <= b.length && a.every((v, i) => b[i] === v);
+
 export default function MenuKit() {
   const acao = useAcao();
   const { log } = useConsole();
@@ -50,6 +64,22 @@ export default function MenuKit() {
     const destino = c[c.length - 1] + delta;
     mexer(m => { const l = listaPai(m, c); if (destino < 0 || destino >= l.length) return; l.splice(destino, 0, l.splice(c[c.length - 1], 1)[0]); });
     setSel([...c.slice(0, -1), destino]);
+  };
+
+  const soltar = (origem: Caminho, s: Soltar) => {
+    if (prefixo(origem, s.c)) return;   // nao cabe dentro de si mesmo
+    let novoSel: Caminho | null = null;
+    mexer(m => {
+      const item = pegarItem(m, origem)!, alvo = pegarItem(m, s.c)!;
+      listaPai(m, origem).splice(origem[origem.length - 1], 1);
+      if (s.onde === 'dentro') (alvo.itens ??= []).push(item);
+      else {
+        const c = acharCaminho(m.itens, alvo)!;
+        listaPai(m, c).splice(c[c.length - 1] + (s.onde === 'depois' ? 1 : 0), 0, item);
+      }
+      novoSel = acharCaminho(m.itens, item);
+    });
+    setTimeout(() => novoSel && setSel(novoSel));
   };
 
   const novo = (tipo: 'script' | 'submenu' | 'sequencia') => {
@@ -98,10 +128,10 @@ export default function MenuKit() {
             <Botao onClick={() => novo('script')}>+ script</Botao>
             <Botao onClick={() => novo('submenu')}>+ submenu</Botao>
             <Botao onClick={() => novo('sequencia')}>+ sequência</Botao>
-            <span className="mudo dica">{atual?.tipo === 'submenu' ? `entra dentro de "${atual.nome}"` : sel ? 'entra abaixo do selecionado' : 'entra no fim'}</span>
+            <span className="mudo dica">arraste para mudar a ordem ou para dentro de um submenu · {atual?.tipo === 'submenu' ? `entra dentro de "${atual.nome}"` : sel ? 'entra abaixo do selecionado' : 'entra no fim'}</span>
           </div>
           <div className="arvore">
-            <Ramo itens={menu.itens} base={[]} sel={sel} escolher={setSel} mover={mover} />
+            <Ramo itens={menu.itens} base={[]} sel={sel} escolher={setSel} mover={mover} soltar={soltar} />
           </div>
 
           <Secao titulo="como aparece no kit">
@@ -132,9 +162,19 @@ export default function MenuKit() {
 }
 
 // ------------------------------------------------------------ arvore
-function Ramo({ itens, base, sel, escolher, mover }: {
+let arrastado: Caminho | null = null;   // o que esta sendo arrastado na arvore (um so por vez)
+
+function Ramo({ itens, base, sel, escolher, mover, soltar }: {
   itens: ItemMenu[]; base: Caminho; sel: Caminho | null; escolher: (c: Caminho) => void; mover: (c: Caminho, d: number) => void;
+  soltar: (origem: Caminho, s: Soltar) => void;
 }) {
+  const [marca, setMarca] = useState<Soltar | null>(null);
+  // em cima: antes; embaixo: depois; no meio de um submenu: dentro
+  const onde = (e: React.DragEvent, it: ItemMenu): Soltar['onde'] => {
+    const r = e.currentTarget.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+    if (it.tipo === 'submenu' && y > 0.25 && y < 0.75) return 'dentro';
+    return y < 0.5 ? 'antes' : 'depois';
+  };
   let n = 0;
   return (
     <ul>
@@ -146,7 +186,14 @@ function Ramo({ itens, base, sel, escolher, mover }: {
           : it.tipo === 'sequencia' ? `${it.passos?.length ?? 0} passos` : it.tipo === 'submenu' ? `${it.itens?.length ?? 0} itens` : it.janela ? 'outra janela' : '';
         return (
           <li key={i}>
-            <div className={`no ${ativo ? 'sel' : ''} ${it.oculto ? 'apagado' : ''}`} onClick={() => escolher(c)}>
+            <div className={`no ${ativo ? 'sel' : ''} ${it.oculto ? 'apagado' : ''} ${marca?.c.join('.') === c.join('.') ? 'solta-' + marca.onde : ''}`}
+              onClick={() => escolher(c)} draggable
+              onDragStart={e => { arrastado = c; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.nome); }}
+              onDragEnd={() => { arrastado = null; setMarca(null); }}
+              onDragOver={e => { if (!arrastado || prefixo(arrastado, c)) return; e.preventDefault(); e.stopPropagation(); setMarca({ c, onde: onde(e, it) }); }}
+              onDragLeave={() => setMarca(null)}
+              onDrop={e => { e.preventDefault(); e.stopPropagation(); if (arrastado) soltar(arrastado, { c, onde: onde(e, it) }); arrastado = null; setMarca(null); }}>
+              <span className="pega" title="arraste">⠿</span>
               <span className="num">{num}</span>
               <span className={`tag t-${it.tipo}`}>{ROTULO[it.tipo]}</span>
               <span className="nome">{it.nome}</span>
@@ -157,7 +204,7 @@ function Ramo({ itens, base, sel, escolher, mover }: {
                 <button disabled={i === itens.length - 1} onClick={() => mover(c, 1)} title="descer">▼</button>
               </span>
             </div>
-            {it.tipo === 'submenu' && !!it.itens?.length && <Ramo itens={it.itens} base={c} sel={sel} escolher={escolher} mover={mover} />}
+            {it.tipo === 'submenu' && !!it.itens?.length && <Ramo itens={it.itens} base={c} sel={sel} escolher={escolher} mover={mover} soltar={soltar} />}
           </li>
         );
       })}
@@ -235,11 +282,22 @@ function ListaPassos({ passos, scripts, mudar }: { passos: Passo[]; scripts: Scr
   const [novo, setNovo] = useState<Passo | null>(null);
   const [ver, setVer] = useState<Passo | null>(null);
   const troca = (i: number, d: number) => { const p = [...passos]; p.splice(i + d, 0, p.splice(i, 1)[0]); mudar(p); };
+  const [arr, setArr] = useState<number | null>(null);
+  const [sobre, setSobre] = useState<number | null>(null);
+  const largar = (para: number) => {
+    if (arr === null || arr === para) return;
+    const p = [...passos]; const [x] = p.splice(arr, 1); p.splice(para, 0, x); mudar(p);
+  };
   return (
     <div className="passos">
       {!passos.length && <p className="mudo">nenhum</p>}
       {passos.map((p, i) => (
-        <div key={i} className="passo">
+        <div key={i} className={`passo ${sobre === i && arr !== i ? (arr! < i ? 'solta-depois' : 'solta-antes') : ''}`} draggable
+          onDragStart={e => { setArr(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p.nome); e.stopPropagation(); }}
+          onDragEnd={() => { setArr(null); setSobre(null); }}
+          onDragOver={e => { if (arr === null) return; e.preventDefault(); e.stopPropagation(); setSobre(i); }}
+          onDrop={e => { e.preventDefault(); e.stopPropagation(); largar(i); setArr(null); setSobre(null); }}>
+          <span className="pega" title="arraste">⠿</span>
           <span className="num">{i + 1}</span>
           <div className="passo-txt"><b>{p.nome}</b><span className="mudo">{p.script ? `scripts/${p.script}` : p.url}</span></div>
           <Botao mini onClick={() => setVer(p)}>ia</Botao>
