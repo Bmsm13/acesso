@@ -75,3 +75,26 @@ export function Modal({ titulo, aberto, fechar, children }: { titulo: string; ab
     </div>
   );
 }
+
+// Confirmacao propria (no lugar do confirm() do navegador). Enter confirma, Esc cancela.
+export function Confirmar({ aberto, titulo, texto, botao = 'confirmar', perigo = true, sim, nao }: {
+  aberto: boolean; titulo: string; texto: ReactNode; botao?: string; perigo?: boolean; sim: () => void; nao: () => void;
+}) {
+  useEffect(() => {
+    if (!aberto) return;
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); sim(); } };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [aberto, sim]);
+  return (
+    <Modal titulo={titulo} aberto={aberto} fechar={nao}>
+      <div className="confirmar">
+        <div>{texto}</div>
+        <div className="acoes">
+          <Botao onClick={nao}>cancelar</Botao>
+          <Botao tipo={perigo ? 'perigo' : 'pri'} autoFocus onClick={sim}>{botao}</Botao>
+        </div>
+      </div>
+    </Modal>
+  );
+}

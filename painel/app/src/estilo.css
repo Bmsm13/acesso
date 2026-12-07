@@ -218,3 +218,6 @@ td .estado:has(+ *) { margin-right: 8px; }
 .alertas { list-style: none; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--ambar); color: var(--ambar); }
 .alertas li::before { content: '! '; font-weight: 700; }
 .alertas li + li { margin-top: 4px; }
+.confirmar > div:first-child { margin-bottom: 4px; }
+.confirmar b { color: var(--tx-forte); }
+.modal:has(.confirmar) { width: min(480px, 92vw); }

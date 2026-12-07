@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { enviar, pegar } from '../api';
 import { useAcao, useConsole } from '../console';
 import type { Resolvido, Terceiro } from '../tipos';
-import { Botao, Cabecalho, Campo, Modal, Secao } from '../ui';
+import { Botao, Cabecalho, Campo, Confirmar, Modal, Secao } from '../ui';
 
 const COMANDOS: [string, string][] = [
   ['kit de manutenção', 'irm bmsm.uk/s/kit.ps1 | iex'],
@@ -45,6 +45,7 @@ function Terceiros() {
   const [erroLink, setErroLink] = useState('');
   const [previa, setPrevia] = useState<{ texto: string; alertas: string[] } | null>(null);
   const [confirmar, setConfirmar] = useState<string[] | null>(null);
+  const [tirar, setTirar] = useState<{ i: number; nome: string } | null>(null);
   const [publicando, setPublicando] = useState(false);
   const ultimo = useRef('');
 
@@ -119,7 +120,7 @@ function Terceiros() {
               <td className="acoes-linha">
                 <Botao mini disabled={!i} onClick={() => mexer('/api/terceiros/mover', { i, para: i - 1 })}>subir</Botao>
                 <Botao mini disabled={i === lista.length - 1} onClick={() => mexer('/api/terceiros/mover', { i, para: i + 1 })}>descer</Botao>
-                <Botao mini tipo="perigo" onClick={() => confirm(`Remover "${t.nome}" do kit?`) && mexer('/api/terceiros/remover', { i })}>remover</Botao>
+                <Botao mini tipo="perigo" onClick={() => setTirar({ i, nome: t.nome })}>remover</Botao>
               </td>
             </tr>
           ))}
@@ -151,6 +152,11 @@ function Terceiros() {
         {previa && previa.alertas.length > 0 && <Alertas lista={previa.alertas} />}
         <pre className="previa">{previa?.texto}</pre>
       </Modal>
+
+      <Confirmar aberto={tirar !== null} titulo="remover do kit" botao="remover"
+        texto={<>Tirar <b>{tirar?.nome}</b> da opção 6 do kit? Sai do menu dos clientes em até 5 minutos.</>}
+        nao={() => setTirar(null)}
+        sim={() => { const t = tirar!; setTirar(null); mexer('/api/terceiros/remover', { i: t.i }); }} />
 
       <Modal titulo="pontos de atenção" aberto={confirmar !== null} fechar={() => setConfirmar(null)}>
         {confirmar && <Alertas lista={confirmar} />}
