@@ -96,8 +96,14 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/tg' && req.method === 'POST') return telegram(req, env);
-    if (req.method === 'GET' && req.headers.get('authorization')) {
+    if ((req.method === 'GET' || req.method === 'DELETE') && req.headers.get('authorization')) {
       if (!igual(req.headers.get('authorization'), `Bearer ${env.PAINEL_TOKEN}`)) return new Response('nao\n', { status: 403 });
+      if (req.method === 'DELETE') {   // o painel apaga um registro (ex.: relatorio velho)
+        const chave = url.searchParams.get('chave') || '';
+        if (!/^(rel|login|ip):/.test(chave)) return new Response('chave invalida\n', { status: 400 });
+        await loja(env).apagar(chave);
+        return new Response('apagado\n');
+      }
       return Response.json(await loja(env).todos());
     }
     if (req.method !== 'POST') return new Response('ok\n');
@@ -106,6 +112,15 @@ export default {
     try { d = await req.json(); } catch { return new Response('json invalido\n', { status: 400 }); }
 
     const pc = limpa(d.pc, 60), usuario = limpa(d.usuario, 80);
+
+    // relatorio do diagnostico do kit: so guarda (o painel local le); nao vai para o Telegram
+    if (d.tipo === 'relatorio') {
+      const texto = String(d.texto ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').slice(0, 60000);
+      if (!pc || !texto) return new Response('relatorio vazio\n', { status: 400 });
+      const quando = new Date().toISOString();
+      await loja(env).guardar(`rel:${pc}:${quando}`, { chave: `rel:${pc}:${quando}`, tipo: 'relatorio', pc, usuario: usuario.split('\\').pop(), texto, quando });
+      return new Response('guardado\n');
+    }
     let texto, botao = null;
 
     if (d.tipo === 'login') {

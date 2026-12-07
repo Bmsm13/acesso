@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { enviar, pegar, quando } from '../api';
 import { useAcao, useConsole } from '../console';
 import type { Cliente } from '../tipos';
-import { Area, Botao, Cabecalho, Campo, Estado, Modal } from '../ui';
+import { Area, Botao, Cabecalho, Campo, Confirmar, Estado, Modal } from '../ui';
+
+type Relatorio = { chave: string; pc: string; usuario: string; quando: string; tamanho: number };
 
 type Pedido = { pc: string; usuario: string; link: string; quando: string; minutos: number; expirado: boolean };
 
 export default function Clientes({ aoContar }: { aoContar: (online: number, total: number) => void }) {
   const [lista, setLista] = useState<Cliente[] | null>(null);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [rels, setRels] = useState<Relatorio[]>([]);
   const [erro, setErro] = useState('');
   const [filtro, setFiltro] = useState('');
   const [ocultos, setOcultos] = useState(false);
@@ -18,6 +21,7 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
   const carregar = useCallback(async () => {
     try {
       pegar<Pedido[]>('/api/pedidos').then(setPedidos, () => {});
+      pegar<Relatorio[]>('/api/relatorios').then(setRels, () => {});
       const l = await pegar<Cliente[]>('/api/clientes');
       setLista(l);
       setErro('');
@@ -83,6 +87,17 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
         </div>
       )}
 
+      {(() => {
+        const hosts = new Set((lista ?? []).map(c => c.host.toLowerCase()));
+        const soltos = rels.filter(r => !hosts.has(r.pc.toLowerCase()));
+        return soltos.length > 0 && (
+          <details className="soltos">
+            <summary>{soltos.length} relatório(s) de PCs que não estão na lista (rodaram o kit sem o acesso remoto)</summary>
+            <ListaRelatorios rels={soltos} recarregar={carregar} />
+          </details>
+        );
+      })()}
+
       <div className="dividido">
         <div>
           <div className="barra-filtro">
@@ -117,13 +132,14 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
           </table>
         </div>
 
-        {atual ? <Ficha key={atual.id} c={atual} recarregar={carregar} /> : <div className="ficha vazia">selecione um cliente</div>}
+        {atual ? <Ficha key={atual.id} c={atual} recarregar={carregar} rels={rels.filter(r => r.pc.toLowerCase() === atual.host.toLowerCase())} />
+          : <div className="ficha vazia">selecione um cliente</div>}
       </div>
     </>
   );
 }
 
-function Ficha({ c, recarregar }: { c: Cliente; recarregar: () => Promise<void> }) {
+function Ficha({ c, recarregar, rels }: { c: Cliente; recarregar: () => Promise<void>; rels: Relatorio[] }) {
   const acao = useAcao();
   const { copiar } = useConsole();
   const [f, setF] = useState({ apelido: c.apelido, usuario: c.usuario, telefone: c.telefone, notas: c.notas });
@@ -187,6 +203,9 @@ function Ficha({ c, recarregar }: { c: Cliente; recarregar: () => Promise<void> 
       <Campo rotulo="telefone" value={f.telefone} onChange={e => setF({ ...f, telefone: e.target.value })} />
       <Area rotulo="notas" value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} />
       <div className="acoes"><Botao tipo={mudou ? 'pri' : 'normal'} disabled={!mudou} onClick={salvar}>salvar ficha</Botao></div>
+
+      <h3>relatórios do diagnóstico</h3>
+      <ListaRelatorios rels={rels} recarregar={recarregar} />
 
       <h3>histórico</h3>
       <div className="linha-nota">
@@ -265,5 +284,38 @@ function Remover({ c, fechar, recarregar }: { c: Cliente; fechar: () => void; re
         </Botao>
       </div>
     </div>
+  );
+}
+
+function ListaRelatorios({ rels, recarregar }: { rels: Relatorio[]; recarregar: () => Promise<void> }) {
+  const acao = useAcao();
+  const { copiar } = useConsole();
+  const [ver, setVer] = useState<(Relatorio & { texto: string }) | null>(null);
+  const [apagar, setApagar] = useState<Relatorio | null>(null);
+  if (!rels.length) return <p className="mudo">nenhum: aparece aqui quando rodarem o diagnóstico do kit neste PC</p>;
+  return (
+    <>
+      <ul className="historico">
+        {rels.map(r => (
+          <li key={r.chave} className="rel">
+            <span>{new Date(r.quando).toLocaleString('pt-BR')}</span>
+            <span className="rel-linha">
+              {r.pc} <span className="mudo">· {r.usuario} · {(r.tamanho / 1024).toFixed(1)} KB</span>
+              <span className="rel-acoes">
+                <Botao mini onClick={async () => { const t = await acao(() => pegar<Relatorio & { texto: string }>(`/api/relatorios/ver?chave=${encodeURIComponent(r.chave)}`), () => ''); if (t) setVer(t); }}>ver</Botao>
+                <Botao mini tipo="perigo" onClick={() => setApagar(r)}>apagar</Botao>
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Modal titulo={`diagnóstico · ${ver?.pc ?? ''} · ${ver ? new Date(ver.quando).toLocaleString('pt-BR') : ''}`} aberto={ver !== null} fechar={() => setVer(null)}>
+        <div className="acoes"><Botao onClick={() => ver && copiar(ver.texto)}>copiar texto</Botao></div>
+        <pre className="previa">{ver?.texto}</pre>
+      </Modal>
+      <Confirmar aberto={apagar !== null} titulo="apagar relatório" botao="apagar" texto={<>Apagar o relatório de <b>{apagar?.pc}</b>?</>}
+        nao={() => setApagar(null)}
+        sim={async () => { const r = apagar!; setApagar(null); await acao(() => enviar('/api/relatorios/apagar', { chave: r.chave })); recarregar(); }} />
+    </>
   );
 }

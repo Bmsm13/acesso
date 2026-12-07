@@ -243,10 +243,17 @@ function Diagnostico {
     $top | ForEach-Object { Write-Host $_ }
     $r.Add(''); $r.Add('Mais RAM:'); $top | ForEach-Object { $r.Add($_) }
 
-    if (-not $TESTE -and (Sim 'Salvar este relatorio na Area de Trabalho?')) {
-        $f = Join-Path ([Environment]::GetFolderPath('Desktop')) ("diagnostico-{0}-{1:yyyy-MM-dd}.txt" -f $env:COMPUTERNAME, (Get-Date))
+    # guarda no PC (fora da vista do cliente) e manda para o tecnico (painel local, via bmsm.uk/aviso)
+    if (-not $TESTE) {
+        $pasta = Join-Path $env:ProgramData 'bmsm-kit\relatorios'
+        New-Item -ItemType Directory -Path $pasta -Force | Out-Null
+        $f = Join-Path $pasta ("diagnostico-{0}-{1:yyyy-MM-dd-HHmm}.txt" -f $env:COMPUTERNAME, (Get-Date))
         $r | Set-Content -Path $f -Encoding UTF8
-        Ok "Salvo em $f"
+        try {
+            $corpo = @{ tipo = 'relatorio'; pc = $env:COMPUTERNAME; usuario = "$($cs.UserName)"; texto = ($r -join "`n") } | ConvertTo-Json -Compress
+            Invoke-RestMethod 'https://bmsm.uk/aviso' -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($corpo)) -TimeoutSec 20 | Out-Null
+            Ok "Relatorio enviado ao tecnico e guardado em $f"
+        } catch { Aviso "Guardado em $f, mas nao consegui enviar ($($_.Exception.Message))." }
     }
 }
 

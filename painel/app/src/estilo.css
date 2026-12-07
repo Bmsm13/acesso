@@ -371,3 +371,8 @@ a { color: var(--azul); }
 .pedido.velho { border-color: var(--linha-forte); background: none; opacity: .7; }
 .pedido.velho b { color: var(--tx); }
 a.btn { text-decoration: none; display: inline-block; }
+
+.soltos { margin-bottom: 14px; border: 1px dashed var(--linha-forte); padding: 6px 12px; }
+.soltos summary { cursor: pointer; color: var(--mudo); }
+.rel-linha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rel-acoes { margin-left: auto; display: flex; gap: 4px; }

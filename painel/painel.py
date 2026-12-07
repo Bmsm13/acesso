@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import threading
+import urllib.parse
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -117,6 +118,21 @@ def do_aviso():
     except Exception as e:
         _aviso["erro"] = str(e) or e.__class__.__name__
     return {p["ip"]: p for p in _aviso["dados"] if p.get("tipo", "pronto") == "pronto" and p.get("ip")}
+
+
+def relatorios():
+    """Relatorios do diagnostico do kit (sem o texto, para a lista)."""
+    do_aviso()
+    return sorted(({k: v for k, v in p.items() if k != "texto"} | {"tamanho": len(p.get("texto", ""))}
+                   for p in _aviso["dados"] if p.get("tipo") == "relatorio"), key=lambda p: p["quando"], reverse=True)
+
+
+def apagar_aviso(chave):
+    token = next(l.split("=", 1)[1].strip() for l in AVISO_ENV.read_text().splitlines() if l.startswith("PAINEL_TOKEN="))
+    req = urllib.request.Request(f"{AVISO_URL}?chave={urllib.parse.quote(chave)}", method="DELETE",
+                                 headers={"Authorization": f"Bearer {token}", "User-Agent": "bmsm-kit"})
+    urllib.request.urlopen(req, timeout=10).read()
+    _aviso["quando"] = 0.0   # proxima leitura busca de novo
 
 
 def pedidos():
@@ -595,6 +611,12 @@ class H(BaseHTTPRequestHandler):
             q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
             if rota == "/api/menu":
                 return self.json(200, {"menu": MENU.ler(), "scripts": MENU.scripts()})
+            if rota == "/api/relatorios":
+                return self.json(200, relatorios())
+            if rota == "/api/relatorios/ver":
+                do_aviso()
+                r = next((p for p in _aviso["dados"] if p.get("chave") == q.get("chave")), None)
+                return self.json(200 if r else 404, r or {"erro": "relatorio nao encontrado"})
             if rota == "/api/pedidos":
                 return self.json(200, pedidos())
             if rota == "/api/scripts":
@@ -660,6 +682,9 @@ class H(BaseHTTPRequestHandler):
             abrir_ssh(c)
             return {"msg": f"Terminal aberto: ssh {c['usuario']}@{c['ip']}"}
 
+        if rota == "/api/relatorios/apagar":
+            apagar_aviso(str(d.get("chave", "")))
+            return {"msg": "Relatorio apagado."}
         if rota == "/api/clientes/remover":
             return {"msg": remover(d.get("id"), d.get("nivel"))}
         if rota == "/api/clientes/mostrar":
