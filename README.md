@@ -27,6 +27,7 @@ rede, fila de impressão, chkdsk, ponto de restauração). O que é de outros (W
 
 Opção 6, **scripts de terceiros**: lista lida na hora de `terceiros.txt` (`Nome | o que faz | url`),
 numerada na ordem do arquivo; pede confirmação e mostra a url antes de rodar como administrador.
-Para acrescentar: `./terceiro.sh "Nome" "o que faz" "url"` (aceita o `irm ... | iex` inteiro).
+Para acrescentar com tela: `python3 painel/painel.py` (abre http://127.0.0.1:8790; colar o link, ver o script,
+acrescentar, reordenar, remover — cada mudança já é publicada). Pelo terminal: `./terceiro.sh "Nome" "o que faz" "url"` (aceita o `irm ... | iex` inteiro).
 
 Não tem ativador: nada aqui contorna licença.

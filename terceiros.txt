@@ -1,7 +1,7 @@
 # Scripts de terceiros que aparecem na opcao 6 do kit (irm bmsm.uk/s/kit.ps1 | iex).
 # Uma linha por script:   Nome | o que faz | url que o irm baixa
 # Linha com # no comeco e ignorada. A ordem aqui e a numeracao no menu.
-# Para acrescentar: ./terceiro.sh "Nome" "o que faz" "url"   (confere a url, grava, commita e envia)
+# Para acrescentar: python3 painel/painel.py (tela em http://127.0.0.1:8790) ou ./terceiro.sh "Nome" "o que faz" "url"   (confere a url, grava, commita e envia)
 # Ativador de Windows/Office (MAS, MSGuides etc.) NAO entra aqui.
 
 WinUtil (Chris Titus) | programas, ajustes, atualizacoes, debloat | https://christitus.com/win
