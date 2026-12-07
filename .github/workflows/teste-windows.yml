@@ -1,7 +1,7 @@
 name: teste-windows
 on:
   push:
-    paths: ['acesso.ps1', 'kit.ps1', 'acesso.exe', '.github/workflows/teste-windows.yml']
+    paths: ['acesso.ps1', 'kit.ps1', 'remover.ps1', 'acesso.exe', '.github/workflows/teste-windows.yml']
   workflow_dispatch:
 jobs:
   windows:
@@ -47,3 +47,20 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\kit.ps1", [ref]$null, [ref]$e) | Out-Null
           if ($e) { $e; throw 'kit.ps1 com erro de sintaxe' }
           .\kit.ps1
+      - name: Roda o remover.ps1 e confere que desfez o acesso
+        shell: powershell
+        run: |
+          $saida = .\remover.ps1 | Out-String
+          $saida
+          if ($saida -notmatch 'REMOCAO-AGENDADA') { throw 'remover.ps1 nao agendou a limpeza' }
+          $log = "$env:ProgramData\bmsm-remover-acesso.log"
+          for ($i = 0; $i -lt 60; $i++) { if ((Test-Path $log) -and (Select-String -Path $log -Pattern ' fim$' -Quiet)) { break }; Start-Sleep 5 }
+          Get-Content $log
+          if (-not (Select-String -Path $log -Pattern ' fim$' -Quiet)) { throw 'a limpeza nao terminou em 5 min' }
+          $ak = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          if ((Test-Path $ak) -and (Select-String -Path $ak -Pattern 'bmsm@pc' -Quiet)) { throw 'a chave continua autorizada' }
+          $s = Get-Service sshd -ErrorAction SilentlyContinue
+          if ($s -and $s.Status -eq 'Running') { throw 'sshd continua rodando' }
+          if (Get-NetFirewallRule -Name OpenSSH-Server-In-TCP -ErrorAction SilentlyContinue) { throw 'regra do firewall continua' }
+          if (Get-ScheduledTask -TaskName bmsm-remover-acesso -ErrorAction SilentlyContinue) { throw 'tarefa agendada ficou para tras' }
+          'remocao: OK'
