@@ -639,9 +639,8 @@ class H(BaseHTTPRequestHandler):
                 if any(i["url"] == url for i in itens):
                     raise ValueError("Esse link ja esta na lista.")
                 ok, aviso, texto = conferir(url)
-                if not ok:
-                    raise ValueError(aviso)
-                al = alertas(texto, url, nome, desc)
+                # tudo aqui so avisa: com "publicar mesmo assim" vai para a lista
+                al = ([aviso] if not ok else []) + alertas(texto, url, nome, desc)
                 if al and not d.get("confirmado"):
                     raise Confirmar("O script tem pontos de atencao.", al)
                 itens.append({"nome": nome, "desc": desc or "-", "url": url})
