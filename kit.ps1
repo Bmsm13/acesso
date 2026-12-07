@@ -1,7 +1,7 @@
 # Kit de manutencao (menu)
 # Uso: abrir o PowerShell e colar:
 #   irm bmsm.uk/s/kit.ps1 | iex
-# Junta num menu so: acesso remoto, WinUtil, diagnostico, limpeza, licenca e reparos.
+# Junta num menu so: acesso remoto, diagnostico, limpeza, licenca, reparos e scripts de terceiros.
 # Nada aqui contorna licenca: o item de licenca so mostra o estado e instala chave legitima.
 
 $ErrorActionPreference = 'Continue'
@@ -50,15 +50,6 @@ function Acesso {
 }
 
 # ---------------------------------------------------------------- 2
-function WinUtil {
-    Passo 'WinUtil (Chris Titus Tech)'
-    Write-Host 'Abre o painel oficial, baixado na hora de christitus.com/win.'
-    Aviso 'Dica: antes de mexer na aba Tweaks, crie um ponto de restauracao (item 6 > 5).'
-    JanelaNova 'https://christitus.com/win'
-    Pausa
-}
-
-# ---------------------------------------------------------------- 3
 function Diagnostico {
     Passo 'Diagnostico do PC'
     $r = New-Object System.Collections.Generic.List[string]
@@ -125,7 +116,7 @@ function Diagnostico {
     Pausa
 }
 
-# ---------------------------------------------------------------- 4
+# ---------------------------------------------------------------- 3
 function Limpeza {
     Passo 'Limpeza segura'
     Write-Host 'Apaga so o que o Windows recria sozinho:'
@@ -167,7 +158,7 @@ function Limpeza {
     Pausa
 }
 
-# ---------------------------------------------------------------- 5
+# ---------------------------------------------------------------- 4
 function LicencaWindows {
     $nomes = @{ 0 = 'NAO ativado'; 1 = 'Ativado'; 2 = 'Periodo de carencia (OOB)'; 3 = 'Carencia (hardware mudou)';
                 4 = 'Carencia (nao original)'; 5 = 'Notificacao (NAO ativado)'; 6 = 'Carencia estendida' }
@@ -221,7 +212,7 @@ function Licenca {
     Pausa
 }
 
-# ---------------------------------------------------------------- 6
+# ---------------------------------------------------------------- 5
 function Reparos {
     Passo 'Reparos'
     Write-Host ' 1  Reparar arquivos do Windows (DISM + SFC, uns 15-30 min)'
@@ -250,7 +241,7 @@ function Reparos {
     Pausa
 }
 
-# ---------------------------------------------------------------- 7
+# ---------------------------------------------------------------- 6
 # Lista em terceiros.txt (no mesmo repo): uma linha por script, "Nome | descricao | url do irm".
 # Para acrescentar: ./terceiro.sh "Nome" "descricao" "url"  (ou pedir ao Claude).
 $URL_TERCEIROS = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/terceiros.txt'
@@ -290,22 +281,20 @@ while ($true) {
     Write-Host " PC: $env:COMPUTERNAME"
     Write-Host ''
     Write-Host ' 1  Liberar acesso remoto (SSH + Tailscale)'
-    Write-Host ' 2  WinUtil (programas, ajustes, atualizacoes)'
-    Write-Host ' 3  Diagnostico do PC'
-    Write-Host ' 4  Limpeza segura'
-    Write-Host ' 5  Licenca do Windows e do Office'
-    Write-Host ' 6  Reparos (SFC/DISM, rede, impressora, restauracao)'
-    Write-Host ' 7  Scripts de terceiros (lista que cresce sozinha)'
+    Write-Host ' 2  Diagnostico do PC'
+    Write-Host ' 3  Limpeza segura'
+    Write-Host ' 4  Licenca do Windows e do Office'
+    Write-Host ' 5  Reparos (SFC/DISM, rede, impressora, restauracao)'
+    Write-Host ' 6  Scripts de terceiros (WinUtil e outros)'
     Write-Host ' 0  Sair'
     Write-Host '===========================================' -ForegroundColor Cyan
     switch (Read-Host 'Opcao') {
         '1' { Acesso }
-        '2' { WinUtil }
-        '3' { Diagnostico }
-        '4' { Limpeza }
-        '5' { Licenca }
-        '6' { Reparos }
-        '7' { Terceiros }
+        '2' { Diagnostico }
+        '3' { Limpeza }
+        '4' { Licenca }
+        '5' { Reparos }
+        '6' { Terceiros }
         '0' { return }
     }
 }

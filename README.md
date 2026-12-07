@@ -20,13 +20,12 @@ O script só contém uma chave SSH **pública**. Leia o `acesso.ps1` antes de ro
 irm bmsm.uk/s/kit.ps1 | iex
 ```
 
-Menu com: acesso remoto (abre o `acesso.ps1`), WinUtil do Chris Titus (baixado na hora do
-endereço oficial), diagnóstico (disco, SMART, RAM, bateria, inicialização — salva .txt na Área de
+Menu só com o que é nosso: acesso remoto (roda o `acesso.ps1`), diagnóstico (disco, SMART, RAM, bateria, inicialização — salva .txt na Área de
 Trabalho), limpeza segura (temporários, Windows Update; lixeira só com confirmação à parte),
 licença (estado do Windows/Office, chave OEM da placa ou chave comprada) e reparos (DISM/SFC,
-rede, fila de impressão, chkdsk, ponto de restauração).
+rede, fila de impressão, chkdsk, ponto de restauração). O que é de outros (WinUtil etc.) fica na opção 6.
 
-Opção 7, **scripts de terceiros**: lista lida na hora de `terceiros.txt` (`Nome | o que faz | url`),
+Opção 6, **scripts de terceiros**: lista lida na hora de `terceiros.txt` (`Nome | o que faz | url`),
 numerada na ordem do arquivo; pede confirmação e mostra a url antes de rodar como administrador.
 Para acrescentar: `./terceiro.sh "Nome" "o que faz" "url"` (aceita o `irm ... | iex` inteiro).
 

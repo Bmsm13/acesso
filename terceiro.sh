@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Acrescenta um script na opcao 7 do kit.  Uso: ./terceiro.sh "Nome" "o que faz" "url"
+# Acrescenta um script na opcao 6 do kit.  Uso: ./terceiro.sh "Nome" "o que faz" "url"
 # Aceita tambem o comando inteiro: ./terceiro.sh "Nome" "o que faz" "irm https://x/y | iex"
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -17,4 +17,4 @@ echo "$nome | $desc | $url" >> terceiros.txt
 git add terceiros.txt
 git commit -qm "terceiros: $nome"
 git push -q origin main
-echo "ok: '$nome' entrou na opcao 7 (aparece no kit em ate ~5 min, cache do GitHub)"
+echo "ok: '$nome' entrou na opcao 6 (aparece no kit em ate ~5 min, cache do GitHub)"

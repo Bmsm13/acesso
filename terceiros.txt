@@ -1,4 +1,4 @@
-# Scripts de terceiros que aparecem na opcao 7 do kit (irm bmsm.uk/s/kit.ps1 | iex).
+# Scripts de terceiros que aparecem na opcao 6 do kit (irm bmsm.uk/s/kit.ps1 | iex).
 # Uma linha por script:   Nome | o que faz | url que o irm baixa
 # Linha com # no comeco e ignorada. A ordem aqui e a numeracao no menu.
 # Para acrescentar: ./terceiro.sh "Nome" "o que faz" "url"   (confere a url, grava, commita e envia)
