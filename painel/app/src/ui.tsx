@@ -98,3 +98,12 @@ export function Confirmar({ aberto, titulo, texto, botao = 'confirmar', perigo =
     </Modal>
   );
 }
+
+// Lista de avisos (ambar). So informa.
+export function Alertas({ lista }: { lista: string[] }) {
+  return (
+    <ul className="alertas">
+      {lista.map(a => <li key={a}>{a}</li>)}
+    </ul>
+  );
+}

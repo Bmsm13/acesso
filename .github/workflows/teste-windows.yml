@@ -1,7 +1,7 @@
 name: teste-windows
 on:
   push:
-    paths: ['acesso.ps1', 'kit.ps1', 'remover.ps1', 'acesso.exe', '.github/workflows/teste-windows.yml']
+    paths: ['acesso.ps1', 'kit.ps1', 'remover.ps1', 'menu.json', 'scripts/**', 'acesso.exe', '.github/workflows/teste-windows.yml']
   workflow_dispatch:
 jobs:
   windows:
@@ -38,10 +38,11 @@ jobs:
         env:
           ACESSO_TESTE: '1'
         run: .\acesso.exe
-      - name: Roda o kit.ps1 em modo teste (diagnostico + licenca)
+      - name: Roda o kit.ps1 em modo teste (menu inteiro + diagnostico + licenca)
         shell: powershell
         env:
           KIT_TESTE: '1'
+          KIT_MENU: menu.json
         run: |
           $e = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\kit.ps1", [ref]$null, [ref]$e) | Out-Null

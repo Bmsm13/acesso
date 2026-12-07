@@ -3,13 +3,17 @@ import { useConsole } from './console';
 import Clientes from './paginas/Clientes';
 import Config from './paginas/Config';
 import Ferramentas from './paginas/Ferramentas';
+import MenuKit from './paginas/MenuKit';
+import Scripts from './paginas/Scripts';
 
 type Pagina = { id: string; nome: string; grupo: string; Comp: ComponentType<{ aoContar: (on: number, tot: number) => void }> };
 
 // Tela nova = uma linha aqui. A tecla e a posicao (1, 2, 3...).
 const PAGINAS: Pagina[] = [
   { id: 'clientes', nome: 'clientes', grupo: 'acesso', Comp: Clientes },
-  { id: 'ferramentas', nome: 'ferramentas', grupo: 'kit', Comp: Ferramentas },
+  { id: 'menu', nome: 'menu do kit', grupo: 'kit', Comp: MenuKit },
+  { id: 'scripts', nome: 'scripts', grupo: 'kit', Comp: Scripts },
+  { id: 'comandos', nome: 'comandos', grupo: 'kit', Comp: Ferramentas },
   { id: 'config', nome: 'config', grupo: 'sistema', Comp: Config },
 ];
 

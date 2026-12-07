@@ -6,7 +6,7 @@ Uso:  bmsm-kit   (ou python3 painel/painel.py)  ->  http://127.0.0.1:8790
 - Clientes: PCs com tag:cliente no Tailscale deste PC. A ficha (apelido, usuario,
   telefone, notas, historico) fica so neste PC, em ~/.local/share/bmsm-kit/clientes.json:
   o repo e publico e dado de cliente nao entra nele.
-- Ferramentas: a lista de terceiros (../terceiros.txt) da opcao 6 do kit. Cada mudanca
+- Menu do kit (../menu.json) e scripts proprios (../scripts/), ver kitmenu.py. Cada mudanca
   vira commit + push no main, porque o kit le a lista do GitHub.
 So escuta em 127.0.0.1. Biblioteca padrao, sem dependencias.
 """
@@ -23,13 +23,17 @@ import threading
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ia  # noqa: E402  (painel/ia.py)
+import kitmenu  # noqa: E402  (painel/kitmenu.py)
 
 PORTA = 8790
 AQUI = Path(__file__).resolve().parent
 REPO = AQUI.parent
 WEB = AQUI / "app" / "dist"   # gerado pelo Vite (pnpm build em painel/app)
-LISTA = REPO / "terceiros.txt"
 DADOS = Path.home() / ".local/share/bmsm-kit"
 FICHAS = DADOS / "clientes.json"
 SSH_CONFIG = Path.home() / ".ssh/config"
@@ -89,6 +93,9 @@ def usuarios_ssh_config():
         elif host:
             out[host] = m.group(2)
     return out
+
+
+MENU = kitmenu.Menu(REPO)
 
 
 _aviso = {"quando": 0.0, "dados": {}, "erro": ""}
@@ -315,33 +322,16 @@ def vigia_pendentes():
 
 # ------------------------------------------------------------------ terceiros
 
-def ler_lista():
-    cabecalho, itens = [], []
-    for linha in LISTA.read_text(encoding="utf-8").splitlines():
-        s = linha.strip()
-        if not s or s.startswith("#"):
-            if not itens:
-                cabecalho.append(linha)
-            continue
-        c = [x.strip() for x in s.split("|")]
-        if len(c) >= 3 and re.match(r"https?://", c[2]):
-            itens.append({"nome": c[0], "desc": c[1], "url": c[2]})
-    while cabecalho and not cabecalho[-1].strip():
-        cabecalho.pop()
-    return cabecalho, itens
-
-
-def gravar_lista(cabecalho, itens, mensagem):
-    corpo = "\n".join(cabecalho) + "\n\n" + "".join(f"{i['nome']} | {i['desc']} | {i['url']}\n" for i in itens)
-    LISTA.write_text(corpo, encoding="utf-8")
-    rodar("git", "-C", str(REPO), "add", "terceiros.txt")
-    cod, out, err = rodar("git", "-C", str(REPO), "commit", "-m", f"terceiros: {mensagem}")
-    if cod != 0 and "nothing to commit" not in out + err:
-        return f"Commit falhou: {err.strip() or out.strip()}"
+def publicar_git(caminhos, mensagem):
+    """git add + commit + push no main (o kit le do GitHub). Devolve a mensagem para a tela."""
+    rodar("git", "-C", str(REPO), "add", "-A", "--", *caminhos)
+    cod, out, err = rodar("git", "-C", str(REPO), "commit", "-m", mensagem, "--", *caminhos)
+    if cod != 0 and "nothing to commit" not in out + err and "nada a submeter" not in out + err:
+        raise RuntimeError(f"commit falhou: {err.strip() or out.strip()}")
     cod, _, err = rodar("git", "-C", str(REPO), "push", "-q", "origin", "main", timeout=60)
     if cod != 0:
         return f"Gravado e commitado, mas o push falhou: {err.strip()}"
-    return "Publicado. Aparece no kit em ate 5 minutos."
+    return "Publicado. Chega ao kit em ate 5 minutos."
 
 
 def baixar(url, limite=400_000):
@@ -433,9 +423,28 @@ ALERTAS = [
 ]
 
 
+SEGREDO = re.compile(r"tskey-[a-z]+-\w{10,}|sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|"
+                     r"(senha|password|passwd|pwd|token|apikey|api_key|secret)\s*[=:]\s*['\"][^'\"\s]{6,}['\"]", re.I)
+
+
 def alertas(texto, *extras):
     alvo = "\n".join([texto, *extras])
     return [msg for msg, rx in ALERTAS if rx.search(alvo)]
+
+
+def alertas_proprio(codigo):
+    """Script proprio vai para o repo publico: alem dos alertas, avisa se parece ter senha ou chave."""
+    al = alertas(codigo)
+    if SEGREDO.search(codigo):
+        al.append("Parece ter senha ou chave no codigo: o repositorio e publico, qualquer pessoa ve.")
+    return al
+
+
+def conteudo_passo(p):
+    """Texto do script de um passo do menu (link ou scripts/)."""
+    if p.get("script"):
+        return True, "", MENU.ler_script(p["script"])
+    return conferir(p["url"])
 
 
 def conferir(url):
@@ -551,8 +560,15 @@ class H(BaseHTTPRequestHandler):
         try:
             if rota == "/api/clientes":
                 return self.json(200, clientes())
-            if rota == "/api/terceiros":
-                return self.json(200, ler_lista()[1])
+            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            if rota == "/api/menu":
+                return self.json(200, {"menu": MENU.ler(), "scripts": MENU.scripts()})
+            if rota == "/api/scripts":
+                return self.json(200, MENU.scripts())
+            if rota == "/api/scripts/ler":
+                return self.json(200, {"nome": q.get("nome"), "codigo": MENU.ler_script(q.get("nome"))})
+            if rota == "/api/ias":
+                return self.json(200, ia.listar())
             if rota == "/api/config":
                 return self.json(200, config())
         except Exception as e:
@@ -621,45 +637,84 @@ class H(BaseHTTPRequestHandler):
         if rota == "/api/config/tailscale":
             gravar_chave_ts(d.get("chave", ""))
             return {"msg": "Chave salva neste PC."}
-        if rota == "/api/terceiros/resolver":
+        # ---------------------------------------------- links
+        if rota == "/api/link/resolver":
             return resolver(d.get("url", ""))
-        if rota == "/api/terceiros/ver":
+        if rota == "/api/link/ver":
             url = resolver(d.get("url", ""))["url"]
             ok, aviso, texto = conferir(url)
             return {"url": url, "ok": ok, "aviso": aviso, "texto": texto[:60000], "alertas": alertas(texto, url) if ok else []}
 
-        with TRAVA:
-            cab, itens = ler_lista()
-            if rota == "/api/terceiros/adicionar":
-                r = resolver(d.get("url", ""))
-                url = r["url"]
-                nome = d.get("nome", "").strip() or r["nome"]
-                desc = d.get("desc", "").strip() or r["desc"]
-                nome, desc = nome.replace("|", "/"), desc.replace("|", "/")
-                if any(i["url"] == url for i in itens):
-                    raise ValueError("Esse link ja esta na lista.")
-                ok, aviso, texto = conferir(url)
-                # tudo aqui so avisa: com "publicar mesmo assim" vai para a lista
-                al = ([aviso] if not ok else []) + alertas(texto, url, nome, desc)
-                if al and not d.get("confirmado"):
-                    raise Confirmar("O script tem pontos de atencao.", al)
-                itens.append({"nome": nome, "desc": desc or "-", "url": url})
-                msg = gravar_lista(cab, itens, nome)
-            elif rota == "/api/terceiros/remover":
-                n = int(d.get("i", -1))
-                if not 0 <= n < len(itens):
-                    raise ValueError("Item invalido.")
-                nome = itens.pop(n)["nome"]
-                msg = gravar_lista(cab, itens, f"remove {nome}")
-            elif rota == "/api/terceiros/mover":
-                n, para = int(d.get("i", -1)), int(d.get("para", -1))
-                if not (0 <= n < len(itens) and 0 <= para < len(itens)):
-                    raise ValueError("Posicao invalida.")
-                itens.insert(para, itens.pop(n))
-                msg = gravar_lista(cab, itens, f"reordena {itens[para]['nome']}")
-            else:
-                raise LookupError("rota desconhecida")
-            return {"msg": msg, "lista": itens}
+        # ---------------------------------------------- menu do kit
+        if rota == "/api/menu/publicar":
+            menu = d.get("menu")
+            MENU.validar(menu)
+            if not d.get("confirmado"):
+                al = []
+                vistos = set()
+                for onde, p in MENU.passos(menu):
+                    chave = p.get("url") or p.get("script")
+                    if chave in vistos:
+                        continue
+                    vistos.add(chave)
+                    ok, aviso, texto = conteudo_passo(p)
+                    for x in ([aviso] if not ok else []) + alertas(texto, p.get("url", "")):
+                        al.append(f"{onde}: {x}")
+                if al:
+                    raise Confirmar("O menu tem pontos de atencao.", al)
+            with TRAVA:
+                MENU.gravar(menu)
+                msg = publicar_git(["menu.json"], d.get("mensagem") or "menu do kit: alterado pelo painel")
+            return {"msg": msg, "menu": menu}
+
+        # ---------------------------------------------- scripts proprios
+        if rota == "/api/scripts/salvar":
+            nome = MENU.nome_ok(d.get("nome"))
+            codigo = str(d.get("codigo", ""))
+            if not codigo.strip():
+                raise ValueError("Script vazio.")
+            al = alertas_proprio(codigo)
+            if al and not d.get("confirmado"):
+                raise Confirmar("O script tem pontos de atencao.", al)
+            with TRAVA:
+                MENU.gravar_script(nome, codigo)
+                msg = publicar_git([f"scripts/{nome}"], f"scripts: {nome}")
+            return {"msg": msg, "scripts": MENU.scripts()}
+        if rota == "/api/scripts/apagar":
+            nome = MENU.nome_ok(d.get("nome"))
+            with TRAVA:
+                MENU.apagar_script(nome)
+                msg = publicar_git([f"scripts/{nome}"], f"scripts: apaga {nome}")
+            return {"msg": msg, "scripts": MENU.scripts()}
+        if rota == "/api/scripts/importar":
+            r = resolver(d.get("url", ""))
+            ok, aviso, texto = conferir(r["url"])
+            nome = re.sub(r"[^a-z0-9._-]+", "-", r["nome"].lower()).strip("-.")[:50] or "script"
+            return {"nome": f"{nome}.ps1", "codigo": texto, "url": r["url"], "aviso": "" if ok else aviso}
+
+        # ---------------------------------------------- IAs
+        if rota == "/api/ias/salvar":
+            iid = ia.salvar(d.get("ia") or {})
+            return {"msg": "IA salva.", "id": iid, **ia.listar()}
+        if rota == "/api/ias/remover":
+            ia.remover(d.get("id"))
+            return {"msg": "IA removida.", **ia.listar()}
+        if rota == "/api/ias/padrao":
+            ia.padrao(d.get("id"))
+            return {"msg": "IA padrao trocada.", **ia.listar()}
+        if rota == "/api/ias/testar":
+            return {"msg": ia.testar(d.get("id"))}
+        if rota in ("/api/ia/analisar", "/api/ia/corrigir"):
+            codigo = d.get("codigo")
+            if codigo is None:
+                p = {"script": d["script"]} if d.get("script") else {"url": resolver(d.get("url", ""))["url"]}
+                ok, aviso, codigo = conteudo_passo(p)
+                if not ok and not codigo:
+                    raise ValueError(aviso)
+            if rota == "/api/ia/analisar":
+                return ia.analisar(codigo, d.get("ia"))
+            return ia.corrigir(codigo, d.get("pedido", ""), d.get("ia"))
+        raise LookupError("rota desconhecida")
 
 
 if __name__ == "__main__":

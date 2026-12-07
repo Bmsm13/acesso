@@ -1,13 +1,16 @@
 # Kit de manutencao (menu)
 # Uso: abrir o PowerShell e colar:
 #   irm bmsm.uk/s/kit.ps1 | iex
-# Junta num menu so: acesso remoto, diagnostico, limpeza, licenca, reparos e scripts de terceiros.
-# Nada aqui contorna licenca: o item de licenca so mostra o estado e instala chave legitima.
+# O menu vem do menu.json (editado no painel local, bmsm-kit): opcoes internas (acesso, diagnostico,
+# limpeza, licenca, reparos), scripts (link ou scripts/*.ps1 deste repo), submenus e sequencias,
+# e scripts para rodar antes/depois de cada opcao interna.
+# As opcoes internas nao contornam licenca: a de licenca so mostra o estado e instala chave legitima.
 
 $ErrorActionPreference = 'Continue'
-$TESTE = $env:KIT_TESTE -eq '1'   # teste automatico no GitHub: roda diagnostico + licenca e sai
-$URL   = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/kit.ps1'
-$URL_ACESSO = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/acesso.ps1'
+$TESTE = $env:KIT_TESTE -eq '1'   # teste automatico no GitHub: mostra o menu, roda diagnostico + licenca e sai
+$BASE  = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/'
+$URL   = $BASE + 'kit.ps1'
+$URL_ACESSO = $BASE + 'acesso.ps1'
 
 # --- precisa de administrador: se nao for, abre outra janela como admin ---
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -46,7 +49,6 @@ function JanelaNova($url) {
 function Acesso {
     Passo 'Acesso remoto (SSH + Tailscale)'
     RodaAqui $URL_ACESSO
-    Pausa
 }
 
 # ---------------------------------------------------------------- 2
@@ -113,7 +115,6 @@ function Diagnostico {
         $r | Set-Content -Path $f -Encoding UTF8
         Ok "Salvo em $f"
     }
-    Pausa
 }
 
 # ---------------------------------------------------------------- 3
@@ -155,7 +156,6 @@ function Limpeza {
     $depois = LivreC
     Ok ('Pronto. Liberado: {0:N2} GB  (C: agora com {1:N1} GB livres)' -f ($depois - $antes), $depois)
     Aviso 'Limpeza mais funda (versoes antigas do Windows): Configuracoes > Sistema > Armazenamento > Arquivos temporarios.'
-    Pausa
 }
 
 # ---------------------------------------------------------------- 4
@@ -209,7 +209,6 @@ function Licenca {
               } else { Aviso 'Formato invalido.' } }
         '3' { Start-Process 'ms-settings:activation' }
     }
-    Pausa
 }
 
 # ---------------------------------------------------------------- 5
@@ -238,63 +237,103 @@ function Reparos {
                     Ok 'Ponto de restauracao criado.' } catch { Aviso "Nao criou: $($_.Exception.Message)" }
               Remove-ItemProperty $k SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue }
     }
-    Pausa
 }
 
-# ---------------------------------------------------------------- 6
-# Lista em terceiros.txt (no mesmo repo): uma linha por script, "Nome | descricao | url do irm".
-# Para acrescentar: ./terceiro.sh "Nome" "descricao" "url"  (ou pedir ao Claude).
-$URL_TERCEIROS = 'https://raw.githubusercontent.com/Bmsm13/acesso/main/terceiros.txt'
-function Terceiros {
-    while ($true) {
-        Passo 'Scripts de terceiros'
-        try { $txt = Invoke-RestMethod "$URL_TERCEIROS`?$(Get-Random)" -UseBasicParsing }
-        catch { Aviso "Nao consegui baixar a lista: $($_.Exception.Message)"; Pausa; return }
-        $itens = @($txt -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object {
-            $c = $_ -split '\|' | ForEach-Object { $_.Trim() }
-            if ($c.Count -ge 3 -and $c[2] -match '^https?://') { [pscustomobject]@{ Nome = $c[0]; Desc = $c[1]; Url = $c[2] } }
-        })
-        if (-not $itens) { Aviso 'Lista vazia.'; Pausa; return }
-        for ($n = 0; $n -lt $itens.Count; $n++) {
-            Write-Host (' {0,2}  {1}' -f ($n + 1), $itens[$n].Nome)
-            Write-Host ('      {0}' -f $itens[$n].Desc) -ForegroundColor DarkGray
+# ================================================================ motor do menu (menu.json)
+function Interno($id) {
+    switch ($id) {
+        'acesso'      { Acesso }
+        'diagnostico' { Diagnostico }
+        'limpeza'     { Limpeza }
+        'licenca'     { Licenca }
+        'reparos'     { Reparos }
+        default       { Aviso "Opcao interna desconhecida: $id (atualize o kit.ps1)" }
+    }
+}
+
+# Um passo: {nome, url} (link) ou {nome, script} (arquivo scripts/ deste repo)
+function UrlDe($ref) {
+    if ($ref.url) { return [string]$ref.url }
+    if ($ref.script) { return $BASE + 'scripts/' + [string]$ref.script }
+    return $null
+}
+
+function RodaPassos($passos, $rotulo) {
+    $lista = @($passos | Where-Object { $_ })
+    for ($i = 0; $i -lt $lista.Count; $i++) {
+        $u = UrlDe $lista[$i]
+        if (-not $u) { continue }
+        Passo ("{0} {1}/{2}: {3}" -f $rotulo, ($i + 1), $lista.Count, $lista[$i].nome)
+        RodaAqui $u
+    }
+}
+
+function Executa($it) {
+    switch ($it.tipo) {
+        'interno' {
+            RodaPassos $it.antes 'Antes'
+            Interno $it.id
+            RodaPassos $it.depois 'Depois'
+            Pausa
         }
-        Write-Host '  0  Voltar'
-        if ($TESTE) { return }
+        'script' {
+            $u = UrlDe $it
+            Aviso "Vai rodar COMO ADMINISTRADOR: $u"
+            if (Sim "Rodar '$($it.nome)'?") {
+                if ($it.janela) { JanelaNova $u } else { RodaAqui $u }
+                Pausa
+            }
+        }
+        'sequencia' {
+            $passos = @($it.passos | Where-Object { $_ })
+            Aviso "Vai rodar COMO ADMINISTRADOR, nesta ordem:"
+            $passos | ForEach-Object { Write-Host ("  - {0}  ({1})" -f $_.nome, (UrlDe $_)) }
+            if (Sim "Rodar a sequencia '$($it.nome)'?") { RodaPassos $passos 'Passo'; Pausa }
+        }
+        'submenu' { Menu $it.itens $it.nome $false }
+    }
+}
+
+function Menu($itens, $titulo, $raiz) {
+    while ($true) {
+        $vis = @($itens | Where-Object { $_ -and -not $_.oculto })
+        if (-not $TESTE) { Clear-Host }
+        Write-Host ("============ {0} ============" -f $titulo) -ForegroundColor Cyan
+        if ($raiz) { Write-Host " PC: $env:COMPUTERNAME"; Write-Host '' }
+        for ($n = 0; $n -lt $vis.Count; $n++) {
+            $marca = if ($vis[$n].tipo -eq 'submenu') { ' >' } else { '' }
+            Write-Host (' {0,2}  {1}{2}' -f ($n + 1), $vis[$n].nome, $marca)
+            if ($vis[$n].desc) { Write-Host ('      {0}' -f $vis[$n].desc) -ForegroundColor DarkGray }
+        }
+        Write-Host ('  0  {0}' -f $(if ($raiz) { 'Sair' } else { 'Voltar' }))
+        Write-Host ('=' * ($titulo.Length + 26)) -ForegroundColor Cyan
+        if ($TESTE) {   # no teste: abre os submenus para mostrar a arvore inteira e volta
+            $vis | Where-Object tipo -eq 'submenu' | ForEach-Object { Menu $_.itens $_.nome $false }
+            return
+        }
         $o = Read-Host 'Opcao'
-        if ($o -eq '0' -or -not $o) { return }
+        if ($o -eq '0') { return }
         $i = 0
-        if (-not [int]::TryParse($o, [ref]$i) -or $i -lt 1 -or $i -gt $itens.Count) { continue }
-        $it = $itens[$i - 1]
-        Aviso "Vai rodar COMO ADMINISTRADOR o script de: $($it.Url)"
-        if (Sim "Rodar '$($it.Nome)'?") { JanelaNova $it.Url; Pausa }
+        if ([int]::TryParse($o, [ref]$i) -and $i -ge 1 -and $i -le $vis.Count) { Executa $vis[$i - 1] }
     }
 }
 
-# ---------------------------------------------------------------- teste
-if ($TESTE) { Diagnostico; Licenca; Terceiros; return }
-
-# ---------------------------------------------------------------- menu
-while ($true) {
-    Clear-Host
-    Write-Host '============ Kit de manutencao ============' -ForegroundColor Cyan
-    Write-Host " PC: $env:COMPUTERNAME"
-    Write-Host ''
-    Write-Host ' 1  Liberar acesso remoto (SSH + Tailscale)'
-    Write-Host ' 2  Diagnostico do PC'
-    Write-Host ' 3  Limpeza segura'
-    Write-Host ' 4  Licenca do Windows e do Office'
-    Write-Host ' 5  Reparos (SFC/DISM, rede, impressora, restauracao)'
-    Write-Host ' 6  Scripts de terceiros (WinUtil e outros)'
-    Write-Host ' 0  Sair'
-    Write-Host '===========================================' -ForegroundColor Cyan
-    switch (Read-Host 'Opcao') {
-        '1' { Acesso }
-        '2' { Diagnostico }
-        '3' { Limpeza }
-        '4' { Licenca }
-        '5' { Reparos }
-        '6' { Terceiros }
-        '0' { return }
-    }
+# Menu: do GitHub (sempre o mais novo); KIT_MENU aponta um arquivo local (teste). Sem rede: so os internos.
+$PADRAO = @(
+    @{ tipo = 'interno'; id = 'acesso';      nome = 'Liberar acesso remoto (SSH + Tailscale)' },
+    @{ tipo = 'interno'; id = 'diagnostico'; nome = 'Diagnostico do PC' },
+    @{ tipo = 'interno'; id = 'limpeza';     nome = 'Limpeza segura' },
+    @{ tipo = 'interno'; id = 'licenca';     nome = 'Licenca do Windows e do Office' },
+    @{ tipo = 'interno'; id = 'reparos';     nome = 'Reparos (SFC/DISM, rede, impressora, restauracao)' }
+) | ForEach-Object { [pscustomobject]$_ }
+try {
+    if ($env:KIT_MENU) { $menu = Get-Content $env:KIT_MENU -Raw -Encoding UTF8 | ConvertFrom-Json }
+    else { $menu = Invoke-RestMethod "$($BASE)menu.json?$(Get-Random)" -UseBasicParsing }
+    $ITENS = @($menu.itens)
+} catch {
+    Aviso "Nao consegui baixar o menu ($($_.Exception.Message)). Mostrando so as opcoes internas."
+    $ITENS = $PADRAO
 }
+
+if ($TESTE) { Menu $ITENS 'Kit de manutencao' $true; Diagnostico; Licenca; return }
+Menu $ITENS 'Kit de manutencao' $true

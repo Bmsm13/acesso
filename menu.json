@@ -1,0 +1,17 @@
+{
+  "versao": 1,
+  "itens": [
+    { "tipo": "interno", "id": "acesso", "nome": "Liberar acesso remoto (SSH + Tailscale)", "antes": [], "depois": [] },
+    { "tipo": "interno", "id": "diagnostico", "nome": "Diagnostico do PC", "antes": [], "depois": [] },
+    { "tipo": "interno", "id": "limpeza", "nome": "Limpeza segura", "antes": [], "depois": [] },
+    { "tipo": "interno", "id": "licenca", "nome": "Licenca do Windows e do Office", "antes": [], "depois": [] },
+    { "tipo": "interno", "id": "reparos", "nome": "Reparos (SFC/DISM, rede, impressora, restauracao)", "antes": [], "depois": [] },
+    {
+      "tipo": "submenu",
+      "nome": "Scripts de terceiros",
+      "itens": [
+        { "tipo": "script", "nome": "WinUtil (Chris Titus)", "desc": "programas, ajustes, atualizacoes, debloat", "url": "https://christitus.com/win", "janela": true }
+      ]
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { enviar, pegar } from '../api';
 import { useAcao } from '../console';
-import type { ItemConfig } from '../tipos';
-import { Botao, Cabecalho, Estado, Secao } from '../ui';
+import type { IA, ItemConfig, ListaIAs } from '../tipos';
+import { Botao, Campo, Cabecalho, Confirmar, Estado, Modal, Secao } from '../ui';
 
 export default function Config() {
   const acao = useAcao();
@@ -63,6 +63,113 @@ export default function Config() {
           <Botao tipo="pri" disabled={!chave.trim()} onClick={salvarChave}>salvar</Botao>
         </div>
       </Secao>}
+
+      <IAs />
     </>
+  );
+}
+
+// ------------------------------------------------------------ IAs (analisar e corrigir scripts)
+const MODELOS: Record<IA['tipo'], string> = {
+  'claude-code': 'haiku', anthropic: 'claude-haiku-5-5', openai: 'gpt-5-mini',
+};
+const ENDERECOS = [
+  ['OpenAI', 'https://api.openai.com/v1'], ['OpenRouter (centenas de modelos)', 'https://openrouter.ai/api/v1'],
+  ['Groq', 'https://api.groq.com/openai/v1'], ['DeepSeek', 'https://api.deepseek.com/v1'],
+  ['Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai'], ['Ollama (neste PC)', 'http://127.0.0.1:11434/v1'],
+  ['LiteLLM das contas 1 e 2', 'http://127.0.0.1:4142/v1'],
+];
+
+function IAs() {
+  const acao = useAcao();
+  const [l, setL] = useState<ListaIAs | null>(null);
+  const [form, setForm] = useState<Partial<IA> | null>(null);
+  const [tirar, setTirar] = useState<IA | null>(null);
+  const [testando, setTestando] = useState('');
+
+  useEffect(() => { pegar<ListaIAs>('/api/ias').then(setL); }, []);
+  const pos = (r?: ListaIAs) => r && setL(r);
+
+  const salvar = async () => {
+    const r = await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/salvar', { ia: form }));
+    if (r) { pos(r); setForm(null); }
+  };
+  const testar = async (id: string) => {
+    setTestando(id);
+    await acao(() => enviar('/api/ias/testar', { id }));
+    setTestando('');
+  };
+
+  if (!l) return null;
+  const tipo = form?.tipo ?? 'claude-code';
+  return (
+    <Secao titulo="ias" extra={<Botao mini onClick={() => setForm({ tipo: 'claude-code', nome: '', modelo: 'haiku', conta: l.contas.find(c => c.logado)?.dir })}>+ ia</Botao>}>
+      <p className="ajuda">Usadas para analisar e corrigir scripts (telas menu do kit e scripts). Só informam e propõem: quem decide é você.
+        Chaves ficam só neste PC, em ~/.local/share/bmsm-kit/ias.json (600), e nunca voltam inteiras para a tela.</p>
+      <table className="tabela">
+        <thead><tr><th>nome</th><th>tipo</th><th>modelo</th><th /></tr></thead>
+        <tbody>
+          {!l.ias.length && <tr><td colSpan={4} className="mudo">nenhuma: use + ia. O jeito sem chave é o Claude Code deste PC.</td></tr>}
+          {l.ias.map(i => (
+            <tr key={i.id}>
+              <td>{i.nome}{i.id === l.padrao && <span className="selo executando">padrão</span>}</td>
+              <td className="mudo">{i.tipo === 'claude-code' ? `claude code · ${l.contas.find(c => c.dir === i.conta)?.nome ?? i.conta}` : `${i.tipo} · ${i.url}`}</td>
+              <td>{i.modelo}</td>
+              <td className="acoes-linha">
+                <Botao mini disabled={testando === i.id} onClick={() => testar(i.id)}>{testando === i.id ? 'testando...' : 'testar'}</Botao>
+                {i.id !== l.padrao && <Botao mini onClick={async () => pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/padrao', { id: i.id })))}>padrão</Botao>}
+                <Botao mini onClick={() => setForm({ ...i, chave: '' })}>editar</Botao>
+                <Botao mini tipo="perigo" onClick={() => setTirar(i)}>tirar</Botao>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <Modal titulo={form?.id ? 'editar ia' : 'nova ia'} aberto={form !== null} fechar={() => setForm(null)}>
+        {form && (
+          <div className="form">
+            <div className="abas">
+              {(['claude-code', 'anthropic', 'openai'] as const).map(t => (
+                <button key={t} className={tipo === t ? 'ativa' : ''} onClick={() => setForm({ ...form, tipo: t, modelo: MODELOS[t], url: t === 'openai' ? ENDERECOS[0][1] : '' })}>
+                  {t === 'claude-code' ? 'claude code deste pc' : t === 'anthropic' ? 'formato anthropic' : 'formato openai'}
+                </button>
+              ))}
+            </div>
+            <p className="ajuda">{tipo === 'claude-code' ? 'Sem chave: usa uma conta do Claude Code já logada aqui, pela assinatura. Contas 1 e 2 ficam de fora (não falam com a Anthropic).'
+              : tipo === 'anthropic' ? 'Chave da Anthropic (sk-ant-...) ou de serviço compatível com o formato Anthropic.'
+              : 'Qualquer serviço no formato OpenAI: OpenAI, OpenRouter, Groq, DeepSeek, Gemini, Ollama, o LiteLLM das contas 1 e 2...'}</p>
+            <Campo rotulo="nome" placeholder={tipo === 'claude-code' ? 'Claude (conta 4)' : 'GPT mini'} value={form.nome ?? ''} onChange={e => setForm({ ...form, nome: e.target.value })} />
+            {tipo === 'claude-code' ? (
+              <label className="campo"><span>conta do claude code</span>
+                <select className="seletor largo" value={form.conta ?? ''} onChange={e => setForm({ ...form, conta: e.target.value })}>
+                  <option value="">escolha...</option>
+                  {l.contas.map(c => <option key={c.dir} value={c.dir}>{c.nome}{c.logado ? '' : ' (não logada)'}</option>)}
+                </select>
+              </label>
+            ) : (
+              <>
+                {tipo === 'openai' && (
+                  <label className="campo"><span>endereço da api</span>
+                    <input list="enderecos" value={form.url ?? ''} onChange={e => setForm({ ...form, url: e.target.value })} spellCheck={false} />
+                    <datalist id="enderecos">{ENDERECOS.map(([n, u]) => <option key={u} value={u}>{n}</option>)}</datalist>
+                  </label>
+                )}
+                <Campo rotulo={form.id ? 'chave (deixe vazio para manter a atual)' : 'chave da api'} type="password" autoComplete="off"
+                  value={form.chave ?? ''} onChange={e => setForm({ ...form, chave: e.target.value })} />
+              </>
+            )}
+            <Campo rotulo="modelo" value={form.modelo ?? ''} onChange={e => setForm({ ...form, modelo: e.target.value })}
+              placeholder={MODELOS[tipo]} />
+            <div className="acoes">
+              <Botao onClick={() => setForm(null)}>cancelar</Botao>
+              <Botao tipo="pri" onClick={salvar}>salvar</Botao>
+            </div>
+          </div>
+        )}
+      </Modal>
+      <Confirmar aberto={tirar !== null} titulo="tirar ia" botao="tirar" texto={<>Tirar <b>{tirar?.nome}</b> (e a chave dela, se tiver) deste PC?</>}
+        nao={() => setTirar(null)} sim={async () => { const t = tirar!; setTirar(null); pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/remover', { id: t.id }))); }} />
+    </Secao>
   );
 }

@@ -20,17 +20,20 @@ O script só contém uma chave SSH **pública**. Leia o `acesso.ps1` antes de ro
 irm bmsm.uk/s/kit.ps1 | iex
 ```
 
-Menu só com o que é nosso: acesso remoto (roda o `acesso.ps1`), diagnóstico (disco, SMART, RAM, bateria, inicialização — salva .txt na Área de
-Trabalho), limpeza segura (temporários, Windows Update; lixeira só com confirmação à parte),
-licença (estado do Windows/Office, chave OEM da placa ou chave comprada) e reparos (DISM/SFC,
-rede, fila de impressão, chkdsk, ponto de restauração). O que é de outros (WinUtil etc.) fica na opção 6.
+O menu vem do **`menu.json`**, lido na hora do GitHub (sem rede: só as opções internas). Editado com tela no
+painel local (`bmsm-kit`, **menu do kit**), que publica sozinho.
 
-Opção 6, **scripts de terceiros**: lista lida na hora de `terceiros.txt` (`Nome | o que faz | url`),
-numerada na ordem do arquivo; pede confirmação e mostra a url antes de rodar como administrador.
-Para acrescentar com tela: `bmsm-kit` (ou `python3 painel/painel.py`), que abre o painel local em http://127.0.0.1:8790 — colar o link, ver o script,
-acrescentar, reordenar, remover; cada mudança já é publicada. Pelo terminal: `./terceiro.sh "Nome" "o que faz" "url"` (aceita o `irm ... | iex` inteiro).
+- **Opções internas** (código no `kit.ps1`): acesso remoto (roda o `acesso.ps1`), diagnóstico (disco, SMART, RAM,
+  bateria, inicialização; salva .txt na Área de Trabalho), limpeza segura (temporários, Windows Update; lixeira só com
+  confirmação à parte), licença (estado do Windows/Office, chave OEM da placa ou chave comprada) e reparos (DISM/SFC,
+  rede, fila de impressão, chkdsk, ponto de restauração). Cada uma aceita scripts para **rodar antes** e **depois**.
+- **Script**: um link (GitHub, URL ou `irm`) ou um script próprio de `scripts/`. Pode abrir em outra janela.
+- **Submenu** (até 4 níveis) e **sequência** (vários scripts, um depois do outro, numa opção só).
 
-Não tem ativador: nada aqui contorna licença.
+Formato do `menu.json` no topo de `painel/kitmenu.py`. Antes de rodar um script, o kit mostra o endereço e pede
+confirmação.
+
+As opções internas não contornam licença.
 
 ## painel local
 
@@ -38,12 +41,22 @@ Não tem ativador: nada aqui contorna licença.
 em http://127.0.0.1:5179). O `bmsm-kit` gera a tela sozinho quando o código muda.
 
 - **Servidor**: `painel/painel.py`, Python da biblioteca padrão. Lê o Tailscale, abre SSH no kitty, grava as
-  fichas e publica a lista de terceiros.
+  fichas, publica o menu e os scripts (`painel/kitmenu.py`) e fala com as IAs (`painel/ia.py`).
 - **Tela**: `painel/app/`, Vite + React + TypeScript (pnpm). Tela nova = um arquivo em `src/paginas/` e uma linha
   em `PAGINAS` no `src/App.tsx`.
 
-Telas: **clientes** (PCs com `tag:cliente`, SSH, ficha, histórico, remover), **ferramentas** (comandos para o
-cliente e terceiros), **config** (verificações e a chave da API do Tailscale).
+Telas: **clientes** (PCs com `tag:cliente`, SSH, ficha, histórico, remover), **menu do kit** (árvore do
+`menu.json`, prévia de como aparece no PowerShell), **scripts** (editor dos scripts de `scripts/`), **comandos**
+(para mandar ao cliente), **config** (verificações, chave da API do Tailscale, IAs).
+
+**Conferências** antes de publicar (só avisam; "publicar mesmo assim" segue): link sem resposta, página em vez de
+script, ativador pirata, desliga antivírus, baixa e executa .exe/.msi, código em base64, e (scripts próprios, repo
+público) senha ou chave no código.
+
+**IAs** (config): analisam o script (resumo, risco, o que faz, trechos de atenção) e corrigem a pedido, mostrando o
+diff (+ verde, − vermelho) para aplicar ou descartar. Três tipos: Claude Code deste PC (conta já logada, sem chave),
+formato Anthropic e formato OpenAI (OpenAI, OpenRouter, Groq, DeepSeek, Gemini, Ollama, LiteLLM...). Cadastro em
+`~/.local/share/bmsm-kit/ias.json` (600). O script vai para a IA como dado, nunca como instrução.
 
 **Remover cliente**, três níveis, nenhum mexe em arquivo da pessoa: esconder do painel; tirar do Tailscale
 (API); encerrar acesso completo (SSH roda o `remover.ps1`, que desfaz o `acesso.ps1`, e depois tira da rede).

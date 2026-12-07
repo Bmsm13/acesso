@@ -29,3 +29,34 @@ export type Terceiro = { nome: string; desc: string; url: string };
 export type Resolvido = { url: string; nome: string; desc: string; origem: string };
 
 export type ItemConfig = { nome: string; ok: boolean; valor: string };
+
+// ------------------------------------------------ menu do kit (menu.json)
+export type Passo = { nome: string; url?: string; script?: string };
+
+export type ItemMenu = {
+  tipo: 'interno' | 'script' | 'submenu' | 'sequencia';
+  nome: string;
+  desc?: string;
+  oculto?: boolean;
+  id?: string;            // interno
+  antes?: Passo[];        // interno
+  depois?: Passo[];       // interno
+  url?: string;           // script
+  script?: string;        // script
+  janela?: boolean;       // script
+  itens?: ItemMenu[];     // submenu
+  passos?: Passo[];       // sequencia
+};
+
+export type MenuKit = { versao: number; itens: ItemMenu[] };
+
+export type ScriptProprio = { nome: string; tamanho: number; usado_em: string[] };
+
+// ------------------------------------------------ IAs
+export type IA = { id: string; nome: string; tipo: 'claude-code' | 'anthropic' | 'openai'; modelo: string; conta?: string; url?: string; chave?: string };
+export type ContaClaude = { dir: string; nome: string; logado: boolean };
+export type ListaIAs = { padrao: string; ias: IA[]; contas: ContaClaude[]; tem_claude: boolean };
+
+export type Analise = { ia: string; resumo: string; risco: string; faz: string[]; atencao: { trecho: string; motivo: string }[] };
+export type LinhaDiff = { t: '+' | '-' | ' ' | '@'; l: string };
+export type Correcao = { ia: string; explicacao: string; codigo: string; diff: LinhaDiff[] };
