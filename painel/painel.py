@@ -200,14 +200,14 @@ def achar_cliente(cid):
     raise LookupError("cliente nao encontrado no Tailscale")
 
 
-def abrir_ssh(c):
+def pode_conectar(c):
     if not c["usuario"]:
         raise ValueError("Preencha o usuario do Windows na ficha antes.")
     if not c["online"]:
         raise ValueError("O PC esta offline.")
-    if not shutil.which("kitty"):
-        raise ValueError("kitty nao encontrado.")
-    nome = c["apelido"] or c["host"]
+
+
+def registrar_hostkey(c):
     # registra a identidade que o proprio PC mandou (acesso.ps1): o SSH nao pergunta e continua
     # avisando se um dia ela mudar. Sem a identidade, aceita na primeira vez (accept-new).
     hk = do_aviso().get(c["ip"], {}).get("hostkey", "")
@@ -219,6 +219,23 @@ def abrir_ssh(c):
                 rodar("ssh-keygen", "-R", c["ip"], "-f", str(kh))
             with open(kh, "a") as f:
                 f.write(f"{c['ip']} {hk}\n")
+
+
+def abrir_arquivos(c):
+    """Thunar no disco do PC do cliente, pelo SFTP do proprio SSH (mesma chave, nada a instalar la)."""
+    pode_conectar(c)
+    registrar_hostkey(c)
+    url = f"sftp://{c['usuario']}@{c['ip']}/C:/Users/{c['usuario']}"
+    subprocess.Popen(["thunar", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return url
+
+
+def abrir_ssh(c):
+    pode_conectar(c)
+    if not shutil.which("kitty"):
+        raise ValueError("kitty nao encontrado.")
+    nome = c["apelido"] or c["host"]
+    registrar_hostkey(c)
     subprocess.Popen(["kitty", "--title", f"SSH {nome}", "ssh", "-o", "StrictHostKeyChecking=accept-new", f"{c['usuario']}@{c['ip']}"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
@@ -698,6 +715,9 @@ class H(BaseHTTPRequestHandler):
                 fichas.setdefault(d["id"], {}).setdefault("historico", []).insert(0, {"quando": agora(), "texto": texto})
                 gravar_fichas(fichas)
             return {"msg": "Anotado."}
+        if rota == "/api/clientes/arquivos":
+            c = achar_cliente(d.get("id"))
+            return {"msg": f"Thunar aberto: {abrir_arquivos(c)}"}
         if rota == "/api/clientes/ssh":
             c = achar_cliente(d.get("id"))
             abrir_ssh(c)

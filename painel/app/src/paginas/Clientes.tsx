@@ -181,6 +181,8 @@ function Ficha({ c, recarregar, rels }: { c: Cliente; recarregar: () => Promise<
         <Botao tipo="pri" disabled={!c.online || !c.usuario || mudou}
           title={!c.usuario ? 'preencha o usuário do Windows' : !c.online ? 'PC offline' : mudou ? 'salve a ficha antes' : ''}
           onClick={() => acao(() => enviar('/api/clientes/ssh', { id: c.id }))}>abrir ssh</Botao>
+        <Botao disabled={!c.online || !c.usuario || mudou} title="abre o Thunar no disco do PC (SFTP)"
+          onClick={() => acao(() => enviar('/api/clientes/arquivos', { id: c.id }))}>arquivos</Botao>
         <Botao disabled={!ssh} onClick={() => copiar(ssh)}>copiar ssh</Botao>
         <Botao tipo="perigo" onClick={() => setRemover(true)}>remover</Botao>
       </div>
