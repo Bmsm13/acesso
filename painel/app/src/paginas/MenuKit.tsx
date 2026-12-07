@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { enviar, pegar } from '../api';
 import { useAcao, useConsole } from '../console';
 import { ChatIA, PainelIA } from '../ia';
+import { TesteWindows } from '../teste';
 import type { ItemMenu, MenuKit as Menu, Passo, Resolvido, ScriptProprio } from '../tipos';
 import { Alertas, Botao, Cabecalho, Campo, Confirmar, Modal, Secao } from '../ui';
 
@@ -275,6 +276,8 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
               carregar={async () => ''} usar={usarChat} />
           </>}
           {(it.url || it.script) && <>
+            <h3>teste</h3>
+            <TesteWindows key={it.url || it.script} alvo={it.script ? { script: it.script } : { url: it.url }} />
             <h3>ia</h3>
             <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>abrir chat com ia</Botao></div>
             <PainelIA key={it.url || it.script} fonte={it.script ? { script: it.script } : { url: it.url }} />

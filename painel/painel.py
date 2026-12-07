@@ -40,6 +40,7 @@ SSH_CONFIG = Path.home() / ".ssh/config"
 CHAVE_PUB = Path.home() / ".ssh/id_ed25519.pub"
 AVISO_ENV = DADOS / "aviso.env"            # PAINEL_TOKEN=... para ler o que o acesso.ps1 mandou ao bmsm.uk/aviso
 AVISO_URL = "https://bmsm.uk/aviso"
+REPO_GH = "Bmsm13/acesso"
 TS_CHAVE = DADOS / "tailscale.env"          # TS_API_KEY=tskey-api-... (600, fora do repo)
 TRAVA_PENDENTES = DADOS / "pendentes.lock"
 URL_REMOVER = "https://raw.githubusercontent.com/Bmsm13/acesso/main/remover.ps1"
@@ -736,6 +737,43 @@ class H(BaseHTTPRequestHandler):
             if rota == "/api/ia/analisar":
                 return ia.analisar(codigo, d.get("ia"))
             return ia.corrigir(codigo, d.get("pedido", ""), d.get("ia"))
+        # ---------------------------------------------- testar no Windows do GitHub
+        if rota == "/api/teste/rodar":
+            alvo = str(d.get("script") or d.get("url") or "").strip()
+            if d.get("url"):
+                alvo = resolver(alvo)["url"]
+            elif not MENU.nome_ok(alvo) or not (MENU.pasta / alvo).is_file():
+                raise ValueError("Script nao encontrado: salve antes de testar.")
+            antes = time.time()
+            cod, out, err = rodar("gh", "workflow", "run", "testar-script.yml", "-R", REPO_GH, "-f", f"alvo={alvo}", timeout=30)
+            if cod != 0:
+                raise RuntimeError(f"o GitHub recusou: {(err or out).strip()[:200]}")
+            for _ in range(20):   # o run aparece na lista em alguns segundos
+                time.sleep(2)
+                cod, out, _ = rodar("gh", "run", "list", "-R", REPO_GH, "--workflow", "testar-script.yml", "-L", "5",
+                                    "--json", "databaseId,displayTitle,createdAt")
+                for r in json.loads(out or "[]"):
+                    criado = dt.datetime.fromisoformat(r["createdAt"].replace("Z", "+00:00")).timestamp()
+                    if r["displayTitle"] == f"testar {alvo}" and criado >= antes - 30:
+                        return {"id": r["databaseId"], "msg": f"teste de {alvo} na fila do GitHub"}
+            raise RuntimeError("o teste nao apareceu no GitHub; veja em github.com/Bmsm13/acesso/actions")
+        if rota == "/api/teste/estado":
+            rid = str(int(d.get("id")))
+            cod, out, err = rodar("gh", "run", "view", rid, "-R", REPO_GH, "--json", "status,conclusion,url")
+            if cod != 0:
+                raise RuntimeError(err.strip()[:200])
+            st = json.loads(out)
+            saida = ""
+            if st["status"] == "completed":
+                _, log, _ = rodar("gh", "run", "view", rid, "-R", REPO_GH, "--log", timeout=60)
+                linhas = []
+                for l in log.splitlines():
+                    partes = l.split("\t", 2)
+                    if len(partes) == 3 and partes[1] == "Roda o script":
+                        linhas.append(re.sub(r"^\S+Z ", "", partes[2]))
+                i = next((k for k, l in enumerate(linhas) if l.startswith("===")), 0)
+                saida = "\n".join(x for x in linhas[i:] if not x.startswith("##[")) or log[-4000:]
+            return {**st, "saida": saida[-60000:]}
         raise LookupError("rota desconhecida")
 
 

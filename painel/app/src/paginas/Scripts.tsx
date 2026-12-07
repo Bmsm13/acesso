@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { enviar, pegar } from '../api';
 import { useAcao, useConsole } from '../console';
 import { ChatIA, PainelIA } from '../ia';
+import { TesteWindows } from '../teste';
 import type { ScriptProprio } from '../tipos';
 import { Alertas, Botao, Cabecalho, Campo, Confirmar, Modal } from '../ui';
 
@@ -98,6 +99,8 @@ export default function Scripts() {
                 : <Botao disabled={!mudou} onClick={() => setAb({ ...ab, codigo: ab.original })}>desfazer</Botao>}
               {!ab.novo && <Botao tipo="perigo" onClick={() => setApagar(true)}>apagar</Botao>}
             </div>
+
+            {!ab.novo && <><h3>teste</h3><TesteWindows key={ab.nome} alvo={{ script: ab.nome }} sujo={!!mudou} /></>}
 
             <h3>ia</h3>
             <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>abrir chat com ia</Botao></div>

@@ -347,3 +347,6 @@ a { color: var(--azul); }
 .chat-alertas { padding: 10px 14px; border-top: 1px solid var(--ambar); }
 .chat-rodape { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; border-top: 1px solid var(--linha); background: var(--painel-2); }
 .chat-rodape .acoes { margin: 0; }
+
+.teste-win { display: grid; gap: 8px; }
+.saida-teste { margin: 0; max-height: 320px; overflow: auto; background: var(--fundo); border: 1px solid var(--linha-forte); padding: 8px 10px; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }

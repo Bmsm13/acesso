@@ -1,0 +1,44 @@
+name: testar-script
+# Roda UM script num Windows descartavel do GitHub e mostra a saida. Disparado pelo painel (bmsm-kit),
+# botao "testar no windows". alvo: nome de um arquivo de scripts/ ou um link (https://...).
+# Sem teclado: o que pedir resposta (Read-Host) da erro em vez de travar. Limite: 10 min.
+on:
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: 'scripts/<arquivo> ou https://...'
+        required: true
+run-name: 'testar ${{ inputs.alvo }}'
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Roda o script
+        shell: powershell
+        env:
+          ALVO: ${{ inputs.alvo }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          if ($env:ALVO -match '^https?://') {
+            $arq = "$env:RUNNER_TEMP\alvo.ps1"
+            Invoke-RestMethod $env:ALVO -UserAgent 'Mozilla/5.0 (Windows NT; Windows NT 10.0; pt-BR) WindowsPowerShell/5.1' | Set-Content $arq -Encoding UTF8
+          } else {
+            $arq = Join-Path $PWD ('scripts\' + ($env:ALVO -replace '^scripts[\\/]', ''))
+            if (-not (Test-Path $arq)) { throw "nao existe: $arq (salve o script no painel antes de testar)" }
+          }
+          $e = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($arq, [ref]$null, [ref]$e) | Out-Null
+          if ($e) { '=== SINTAXE: ERRO ==='; $e | ForEach-Object { "linha $($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+          '=== SINTAXE: OK ==='
+          '=== SAIDA DO SCRIPT ==='
+          $p = Start-Process powershell -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$arq`"" `
+                 -NoNewWindow -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\saida.txt" -RedirectStandardError "$env:RUNNER_TEMP\erro.txt"
+          $fim = $p.WaitForExit(600000)
+          Get-Content "$env:RUNNER_TEMP\saida.txt" -ErrorAction SilentlyContinue
+          $err = Get-Content "$env:RUNNER_TEMP\erro.txt" -ErrorAction SilentlyContinue
+          if ($err) { '=== ERROS ==='; $err }
+          if (-not $fim) { $p.Kill(); '=== PAROU: passou de 10 minutos ==='; exit 1 }
+          "=== FIM: codigo de saida $($p.ExitCode) ==="
+          exit $p.ExitCode

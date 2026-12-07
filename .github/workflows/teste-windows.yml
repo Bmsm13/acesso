@@ -38,6 +38,19 @@ jobs:
         env:
           ACESSO_TESTE: '1'
         run: .\acesso.exe
+      - name: Confere o menu.json e a sintaxe de cada script de scripts/
+        shell: powershell
+        run: |
+          $menu = Get-Content menu.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          "menu.json: $(@($menu.itens).Count) itens no primeiro nivel"
+          $ruins = 0
+          Get-ChildItem scripts -Filter *.ps1 -ErrorAction SilentlyContinue | ForEach-Object {
+            $e = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e) | Out-Null
+            if ($e) { $ruins++; "ERRO em scripts/$($_.Name):"; $e | ForEach-Object { "  linha $($_.Extent.StartLineNumber): $($_.Message)" } }
+            else { "ok: scripts/$($_.Name)" }
+          }
+          if ($ruins) { throw "$ruins script(s) com erro de sintaxe" }
       - name: Roda o kit.ps1 em modo teste (menu inteiro + diagnostico + licenca)
         shell: powershell
         env:
