@@ -366,7 +366,8 @@ def gh_api(caminho, cru=False):
     return t if cru else json.loads(t)
 
 
-CMD_IRM = re.compile(r"(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\s+[\"'(]*(https?://[^\s\"'|)`<>]+)", re.I)
+# o link que vem depois do irm/iwr, com ou sem https:// (ex.: "iwr script.sophia.team -useb | iex")
+CMD_IRM = re.compile(r"(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\s+(?:-Uri\s+)?[\"'(]*((?:https?://)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[^\s\"'|)`<>]*)?)", re.I)
 
 
 def resolver(texto):
@@ -396,6 +397,8 @@ def resolver(texto):
         readme = ""
     for achado in CMD_IRM.findall(readme):
         achado = achado.rstrip(".,;")
+        if not achado.startswith("http"):
+            achado = "https://" + achado
         if "github.com" not in achado or "raw" in achado:
             return {"url": achado, "nome": nome, "desc": desc, "origem": "comando irm do README"}
     # sem comando no README: um .ps1 na raiz do repositorio
