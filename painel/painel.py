@@ -11,6 +11,10 @@ Uso:  bmsm-kit   (ou python3 painel/painel.py)  ->  http://127.0.0.1:8790
 So escuta em 127.0.0.1. Biblioteca padrao, sem dependencias.
 """
 import datetime as dt
+import fcntl
+import sys
+import time
+import urllib.error
 import json
 import re
 import shutil
@@ -24,12 +28,15 @@ from pathlib import Path
 PORTA = 8790
 AQUI = Path(__file__).resolve().parent
 REPO = AQUI.parent
-WEB = AQUI / "web"
+WEB = AQUI / "app" / "dist"   # gerado pelo Vite (pnpm build em painel/app)
 LISTA = REPO / "terceiros.txt"
 DADOS = Path.home() / ".local/share/bmsm-kit"
 FICHAS = DADOS / "clientes.json"
 SSH_CONFIG = Path.home() / ".ssh/config"
 CHAVE_PUB = Path.home() / ".ssh/id_ed25519.pub"
+TS_CHAVE = DADOS / "tailscale.env"          # TS_API_KEY=tskey-api-... (600, fora do repo)
+TRAVA_PENDENTES = DADOS / "pendentes.lock"
+URL_REMOVER = "https://raw.githubusercontent.com/Bmsm13/acesso/main/remover.ps1"
 TRAVA = threading.Lock()
 UA_PS = "Mozilla/5.0 (Windows NT; Windows NT 10.0; pt-BR) WindowsPowerShell/5.1.26100"  # o mesmo que o irm manda
 
@@ -110,6 +117,8 @@ def clientes():
             "telefone": f.get("telefone", ""),
             "notas": f.get("notas", ""),
             "historico": f.get("historico", []),
+            "oculto": bool(f.get("oculto")),
+            "remocao": f.get("remocao"),
         })
     lista.sort(key=lambda c: (not c["online"], (c["apelido"] or c["host"]).lower()))
     return lista
@@ -132,6 +141,150 @@ def abrir_ssh(c):
     nome = c["apelido"] or c["host"]
     subprocess.Popen(["kitty", "--title", f"SSH {nome}", "ssh", f"{c['usuario']}@{c['ip']}"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def mexer_ficha(cid, func):
+    """Le, altera e grava a ficha de um cliente sob a trava."""
+    with TRAVA:
+        fichas = ler_fichas()
+        f = fichas.setdefault(cid, {})
+        func(f)
+        gravar_fichas(fichas)
+        return f
+
+
+def anotar(cid, texto):
+    mexer_ficha(cid, lambda f: f.setdefault("historico", []).insert(0, {"quando": agora(), "texto": texto}))
+
+
+# ------------------------------------------------------------------ tailscale api
+
+def chave_ts():
+    try:
+        for l in TS_CHAVE.read_text().splitlines():
+            if l.startswith("TS_API_KEY="):
+                return l.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def gravar_chave_ts(chave):
+    chave = chave.strip()
+    if not re.match(r"^tskey-api-[A-Za-z0-9-]+$", chave):
+        raise ValueError("Isso nao parece uma chave de API do Tailscale (comeca com tskey-api-).")
+    DADOS.mkdir(parents=True, exist_ok=True)
+    tmp = TS_CHAVE.with_suffix(".tmp")
+    tmp.write_text(f"TS_API_KEY={chave}\n")
+    tmp.chmod(0o600)
+    tmp.replace(TS_CHAVE)
+
+
+def ts_api(metodo, caminho):
+    chave = chave_ts()
+    if not chave:
+        raise ValueError("Falta a chave da API do Tailscale (Configuracoes).")
+    req = urllib.request.Request(f"https://api.tailscale.com/api/v2/{caminho}", method=metodo,
+                                 headers={"Authorization": f"Bearer {chave}"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            corpo = r.read().decode()
+            return json.loads(corpo) if corpo.strip() else {}
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"API do Tailscale respondeu {e.code}: {e.read().decode()[:200]}")
+
+
+def tirar_do_tailscale(cid):
+    ts_api("DELETE", f"device/{cid}")
+
+
+# ------------------------------------------------------------------ remocao
+# Niveis: "ocultar" (so some do painel), "tailscale" (sai da rede), "completo" (desfaz o acesso.ps1
+# no PC pelo SSH e depois tira da rede). Completo com o PC offline fica pendente e roda quando
+# ele voltar: pela thread do painel e pelo timer bmsm-kit-pendentes (painel.py --pendentes).
+
+def estado_remocao(cid, estado, msg=""):
+    def f(ficha):
+        ficha["remocao"] = {**(ficha.get("remocao") or {}), "estado": estado, "msg": msg, "quando": agora()}
+    mexer_ficha(cid, f)
+
+
+def remocao_completa(c):
+    """Roda com o PC online. Bloqueia ate o fim (minutos): chamar numa thread."""
+    cid = c["id"]
+    estado_remocao(cid, "executando", "desfazendo o acesso no PC pelo SSH")
+    if not c["usuario"]:
+        estado_remocao(cid, "erro", "sem usuario do Windows na ficha")
+        return
+    cod, out, err = rodar("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new",
+                          f"{c['usuario']}@{c['ip']}", f"irm {URL_REMOVER} | iex", timeout=120)
+    if "REMOCAO-AGENDADA" not in out:
+        estado_remocao(cid, "erro", f"o SSH nao rodou a remocao: {(err or out).strip()[:200]}")
+        return
+    anotar(cid, "Acesso desfeito no PC (chave, SSH e Tailscale)")
+    # a limpeza roda no Windows e derruba o Tailscale; espera ele sumir (ate 5 min)
+    for _ in range(60):
+        time.sleep(5)
+        try:
+            if not achar_cliente(cid)["online"]:
+                break
+        except LookupError:
+            break
+    try:
+        tirar_do_tailscale(cid)
+        anotar(cid, "Tirado da rede Tailscale")
+        estado_remocao(cid, "feito", "acesso desfeito e PC fora do Tailscale")
+    except Exception as e:
+        estado_remocao(cid, "feito", f"acesso desfeito no PC; falta tirar do Tailscale: {e}")
+
+
+def remover(cid, nivel):
+    c = achar_cliente(cid)
+    if nivel == "ocultar":
+        mexer_ficha(cid, lambda f: f.update(oculto=True))
+        return "Escondido do painel. O acesso continua."
+    if nivel == "tailscale":
+        tirar_do_tailscale(cid)
+        anotar(cid, "Tirado da rede Tailscale")
+        estado_remocao(cid, "feito", "fora do Tailscale; chave e SSH continuam no PC")
+        return "Tirado do Tailscale. Ninguem de fora alcanca mais o PC."
+    if nivel == "completo":
+        if not c["usuario"]:
+            raise ValueError("Preencha o usuario do Windows na ficha antes.")
+        if not chave_ts():
+            raise ValueError("Falta a chave da API do Tailscale (Configuracoes).")
+        if c["online"]:
+            threading.Thread(target=remocao_completa, args=(c,), daemon=True).start()
+            return "Remocao iniciada. Acompanhe o estado na ficha."
+        estado_remocao(cid, "pendente", "roda sozinha quando o PC ficar online")
+        anotar(cid, "Remocao completa agendada (PC offline)")
+        return "PC offline: a remocao fica pendente e roda quando ele voltar."
+    raise ValueError("nivel desconhecido")
+
+
+def processar_pendentes():
+    """Roda as remocoes pendentes dos PCs que estao online. Uma execucao por vez (trava em arquivo)."""
+    DADOS.mkdir(parents=True, exist_ok=True)
+    with open(TRAVA_PENDENTES, "w") as trava:
+        try:
+            fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        pend = {cid for cid, f in ler_fichas().items() if (f.get("remocao") or {}).get("estado") == "pendente"}
+        if not pend:
+            return
+        for c in clientes():
+            if c["id"] in pend and c["online"]:
+                remocao_completa(c)
+
+
+def vigia_pendentes():
+    while True:
+        try:
+            processar_pendentes()
+        except Exception:
+            pass
+        time.sleep(60)
 
 
 # ------------------------------------------------------------------ terceiros
@@ -297,13 +450,25 @@ def config():
     except (OSError, IndexError) as e:
         item("Chave SSH deste PC", False, str(e))
 
+    ch = chave_ts()
+    if ch:
+        try:
+            n = len(ts_api("GET", "tailnet/-/devices").get("devices", []))
+            item("Chave da API do Tailscale", True, f"tskey-api-...{ch[-4:]}. Funciona ({n} aparelhos na rede).")
+        except Exception as e:
+            item("Chave da API do Tailscale", False, f"tskey-api-...{ch[-4:]}. {e}")
+    else:
+        item("Chave da API do Tailscale", False, "nao configurada: sem ela nao da para tirar PC da rede")
+    cod, out, _ = rodar("systemctl", "--user", "is-active", "bmsm-kit-pendentes.timer")
+    item("Remocoes pendentes (timer)", out.strip() == "active", f"bmsm-kit-pendentes.timer {out.strip() or 'ausente'}")
     item("Fichas dos clientes", True, f"{FICHAS} (so neste PC, fora do repositorio)")
     return itens
 
 
 # ------------------------------------------------------------------ http
 
-TIPOS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}
+TIPOS = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
+         ".woff2": "font/woff2", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json"}
 
 
 class H(BaseHTTPRequestHandler):
@@ -333,9 +498,15 @@ class H(BaseHTTPRequestHandler):
                 return self.json(200, config())
         except Exception as e:
             return self.json(500, {"erro": str(e)})
-        arq = WEB / ("index.html" if rota == "/" else rota.lstrip("/"))
-        if arq.resolve().parent == WEB.resolve() and arq.is_file():
-            return self.responder(200, arq.read_bytes(), TIPOS.get(arq.suffix, "application/octet-stream"))
+        if rota.startswith("/api/"):
+            return self.responder(404, "nao achei", "text/plain")
+        base = WEB.resolve()
+        arq = (WEB / rota.lstrip("/")).resolve()
+        if not (arq.is_file() and base in arq.parents):
+            arq = WEB / "index.html"   # rota da tela: quem resolve e o app
+        if not arq.is_file():
+            return self.responder(500, "Tela nao gerada: rode 'pnpm build' em painel/app (o bmsm-kit faz isso).", "text/plain")
+        return self.responder(200, arq.read_bytes(), TIPOS.get(arq.suffix, "application/octet-stream"))
         self.responder(404, "nao achei", "text/plain")
 
     def do_POST(self):
@@ -378,6 +549,17 @@ class H(BaseHTTPRequestHandler):
             abrir_ssh(c)
             return {"msg": f"Terminal aberto: ssh {c['usuario']}@{c['ip']}"}
 
+        if rota == "/api/clientes/remover":
+            return {"msg": remover(d.get("id"), d.get("nivel"))}
+        if rota == "/api/clientes/mostrar":
+            mexer_ficha(d["id"], lambda f: f.pop("oculto", None))
+            return {"msg": "Voltou para a lista."}
+        if rota == "/api/clientes/cancelar-remocao":
+            mexer_ficha(d["id"], lambda f: f.pop("remocao", None))
+            return {"msg": "Remocao cancelada."}
+        if rota == "/api/config/tailscale":
+            gravar_chave_ts(d.get("chave", ""))
+            return {"msg": "Chave salva neste PC."}
         if rota == "/api/terceiros/resolver":
             return resolver(d.get("url", ""))
         if rota == "/api/terceiros/ver":
@@ -420,6 +602,10 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if "--pendentes" in sys.argv:      # chamado pelo timer bmsm-kit-pendentes
+        processar_pendentes()
+        sys.exit(0)
+    threading.Thread(target=vigia_pendentes, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORTA), H)
     url = f"http://127.0.0.1:{PORTA}"
     print(f"Painel em {url}  (Ctrl+C para fechar)")

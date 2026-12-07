@@ -34,12 +34,23 @@ Não tem ativador: nada aqui contorna licença.
 
 ## painel local
 
-`bmsm-kit` abre http://127.0.0.1:8790 (`bmsm-kit parar` fecha). Três telas:
+`bmsm-kit` abre http://127.0.0.1:8790 (`bmsm-kit parar` fecha; `bmsm-kit dev` abre a tela com recarga ao vivo
+em http://127.0.0.1:5179). O `bmsm-kit` gera a tela sozinho quando o código muda.
 
-- **Clientes**: PCs com `tag:cliente` no Tailscale deste PC, online/offline, abrir SSH no kitty, ficha
-  (apelido, usuário do Windows, telefone, notas) e histórico. A ficha fica **só neste PC**, em
-  `~/.local/share/bmsm-kit/clientes.json` — o repo é público. O usuário vem do `~/.ssh/config` quando já existe lá.
-- **Ferramentas**: comandos para copiar e mandar ao cliente, e a lista de terceiros (opção 6 do kit).
-- **Configurações**: Tailscale, `bmsm.uk`, repositório, teste no Windows e chave SSH.
+- **Servidor**: `painel/painel.py`, Python da biblioteca padrão. Lê o Tailscale, abre SSH no kitty, grava as
+  fichas e publica a lista de terceiros.
+- **Tela**: `painel/app/`, Vite + React + TypeScript (pnpm). Tela nova = um arquivo em `src/paginas/` e uma linha
+  em `PAGINAS` no `src/App.tsx`.
 
-Python da biblioteca padrão + HTML/CSS/JS puro em `painel/web/`, sem build.
+Telas: **clientes** (PCs com `tag:cliente`, SSH, ficha, histórico, remover), **ferramentas** (comandos para o
+cliente e terceiros), **config** (verificações e a chave da API do Tailscale).
+
+**Remover cliente**, três níveis, nenhum mexe em arquivo da pessoa: esconder do painel; tirar do Tailscale
+(API); encerrar acesso completo (SSH roda o `remover.ps1`, que desfaz o `acesso.ps1`, e depois tira da rede).
+Com o PC offline, o completo fica pendente e roda quando ele voltar, pelo timer de usuário
+`bmsm-kit-pendentes.timer` (a cada 5 min, `painel.py --pendentes`).
+
+Fora do repo, só neste PC: fichas em `~/.local/share/bmsm-kit/clientes.json`, chave da API em
+`~/.local/share/bmsm-kit/tailscale.env` (600).
+
+O cliente também pode desfazer sozinho: `irm bmsm.uk/s/remover.ps1 | iex`.
