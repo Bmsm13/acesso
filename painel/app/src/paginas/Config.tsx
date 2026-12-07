@@ -216,24 +216,28 @@ function IAnoKit() {
     setSalvando(false);
   };
   if (modo === null) return null;
-  const OPCOES: [string, string, string][] = [
-    ['desligada', 'desligada', 'O kit só mostra o erro.'],
-    ['apisfreellm', 'APIsFreeLLM (grátis, sem chave)', 'Quando algo dá erro de novo, o kit pergunta "pedir ajuda à IA?". A IA explica em português e pode sugerir um comando: o kit mostra e só roda se você disser que sim. Chamada do PC do cliente; limite por IP (10 mil pedidos por dia, de cada cliente). Vai só o erro e o trecho do script, com nome do PC, usuário e pastas pessoais trocados por marcadores.'],
-  ];
+  // mesmo padrao das IAs: chave liga/desliga. So um modo ligado por vez; desligar todos = "desligada".
   return (
     <Secao titulo="ia no kit" extra={<span className="mudo">publica sozinho · chega ao kit em até 5 min</span>}>
-      <div className="modos-ia">
-        {OPCOES.map(([id, nome, txt]) => (
-          <label key={id} className={`opcao ${modo === id ? 'sel' : ''}`}>
-            <input type="radio" name="ia-kit" checked={modo === id} disabled={salvando} onChange={() => trocar(id)} />
-            <span><b>{nome}</b><span className="mudo">{txt}</span></span>
-          </label>
-        ))}
-        <label className="opcao desligada-opcao">
-          <input type="radio" disabled />
-          <span><b>Claude pelo bmsm.uk (com prazo)</b><span className="mudo">Precisa de uma chave de API da Anthropic, guardada escondida no Cloudflare. Fica para quando você criar a chave.</span></span>
-        </label>
-      </div>
+      <p className="ajuda">A IA que o kit chama no PC do cliente quando algo dá erro de novo. Uma ligada por vez; todas desligadas, o kit só mostra o erro.</p>
+      <table className="tabela">
+        <thead><tr><th className="col-liga">usar</th><th>ia</th><th>como funciona</th></tr></thead>
+        <tbody>
+          <tr className={modo === 'apisfreellm' ? '' : 'apagado'}>
+            <td className="col-liga">
+              <button className={`chave ${modo === 'apisfreellm' ? 'ligada' : ''}`} role="switch" aria-checked={modo === 'apisfreellm'} disabled={salvando}
+                onClick={() => trocar(modo === 'apisfreellm' ? 'desligada' : 'apisfreellm')}><span /></button>
+            </td>
+            <td>APIsFreeLLM<div className="mudo">grátis, sem chave</div></td>
+            <td className="mudo">Quando algo dá erro de novo, o kit pergunta "pedir ajuda à IA?". Ela explica em português e pode sugerir um comando, que só roda se você disser sim. Chamada do PC do cliente, limite por IP (10 mil pedidos/dia de cada cliente). Vai só o erro e o trecho do script, sem nome do PC, usuário ou pastas pessoais.</td>
+          </tr>
+          <tr className="apagado">
+            <td className="col-liga"><button className="chave" role="switch" aria-checked={false} disabled title="falta a chave de API da Anthropic"><span /></button></td>
+            <td>Claude pelo bmsm.uk<div className="mudo">com prazo</div></td>
+            <td className="mudo">Precisa de uma chave de API da Anthropic, guardada escondida no Cloudflare. Fica para quando você criar a chave.</td>
+          </tr>
+        </tbody>
+      </table>
     </Secao>
   );
 }

@@ -376,3 +376,4 @@ a.btn { text-decoration: none; display: inline-block; }
 .soltos summary { cursor: pointer; color: var(--mudo); }
 .rel-linha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .rel-acoes { margin-left: auto; display: flex; gap: 4px; }
+.opcoes-readme .opcao, .modos-ia .opcao { flex-direction: row; }

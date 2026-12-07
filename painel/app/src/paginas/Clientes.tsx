@@ -91,6 +91,7 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
               )}
               {!p.expirado && p.modo === 'chave' && p.estado !== 'esperando' && <span className="mudo">{p.estado === 'aprovado' || p.estado === 'entregue' ? 'aprovado: entrando na rede...' : p.estado}</span>}
               {!p.expirado && p.modo !== 'chave' && <a className="btn pri" href={p.link} target="_blank" rel="noreferrer">aprovar no site</a>}
+              {p.expirado && <Botao mini onClick={async () => { await acaoTopo(() => enviar('/api/relatorios/apagar', { chave: `login:${p.pc}` }), () => `pedido de ${p.pc} dispensado`); carregar(); }}>dispensar</Botao>}
             </div>
           ))}
         </div>
