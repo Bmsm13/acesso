@@ -277,10 +277,10 @@ function Editor({ it, scripts, mudar, tirar }: { it: ItemMenu; scripts: ScriptPr
           </>}
           {(it.url || it.script) && <>
             <h3>teste</h3>
-            <TesteWindows key={it.url || it.script} alvo={it.script ? { script: it.script } : { url: it.url }} />
+            <TesteWindows key={'teste:' + (it.url || it.script)} alvo={it.script ? { script: it.script } : { url: it.url }} />
             <h3>ia</h3>
             <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>abrir chat com ia</Botao></div>
-            <PainelIA key={it.url || it.script} fonte={it.script ? { script: it.script } : { url: it.url }} />
+            <PainelIA key={'ia:' + (it.url || it.script)} fonte={it.script ? { script: it.script } : { url: it.url }} />
             <ChatIA aberto={chat} fechar={() => setChat(false)} titulo={it.nome}
               botaoUsar={it.script ? 'salvar o script' : 'salvar como script meu'}
               carregar={async () => (await enviar<{ codigo: string }>('/api/ia/conteudo', it.script ? { script: it.script } : { url: it.url })).codigo}

@@ -100,11 +100,11 @@ export default function Scripts() {
               {!ab.novo && <Botao tipo="perigo" onClick={() => setApagar(true)}>apagar</Botao>}
             </div>
 
-            {!ab.novo && <><h3>teste</h3><TesteWindows key={ab.nome} alvo={{ script: ab.nome }} sujo={!!mudou} /></>}
+            {!ab.novo && <><h3>teste</h3><TesteWindows key={'teste:' + ab.nome} alvo={{ script: ab.nome }} sujo={!!mudou} /></>}
 
             <h3>ia</h3>
             <div className="acoes"><Botao tipo="pri" onClick={() => setChat(true)}>abrir chat com ia</Botao></div>
-            <PainelIA key={ab.nome} fonte={{ codigo: ab.codigo }} aplicar={codigo => setAb({ ...ab, codigo })} />
+            <PainelIA key={'ia:' + ab.nome} fonte={{ codigo: ab.codigo }} aplicar={codigo => setAb({ ...ab, codigo })} />
             <ChatIA aberto={chat} fechar={() => setChat(false)} titulo={ab.nome} botaoUsar="levar para o editor"
               carregar={async () => ab.codigo}
               usar={async codigo => { setAb(a => a && { ...a, codigo }); log('código do chat levado ao editor: falta salvar', 'info'); }} />
