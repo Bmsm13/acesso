@@ -155,29 +155,55 @@ function Estado { try { & $TS status --json 2>$null | Out-String | ConvertFrom-J
 
 $st = Estado
 if (-not $st -or $st.BackendState -ne 'Running') {
-    # 'tailscale up' fica esperando a aprovacao; roda em segundo plano e acompanhamos pelo status
-    $up = Start-Process -FilePath $TS -ArgumentList 'up','--unattended','--reset','--advertise-tags=tag:cliente' -WindowStyle Hidden -PassThru
-    $enviado = ''
-    $fim = (Get-Date).AddMinutes(15)
-    while ((Get-Date) -lt $fim) {
-        Start-Sleep -Seconds 2
-        $st = Estado
-        if ($st -and $st.BackendState -eq 'Running') { break }
-        if ($st -and $st.AuthURL -and $st.AuthURL -ne $enviado) {
-            $enviado = $st.AuthURL
-            Write-Host ''
-            if (Avisar @{ tipo = 'login'; pc = $pc; usuario = $usr; link = $enviado }) {
-                Write-Host 'Pedido de acesso ENVIADO. Agora e so aguardar a aprovacao...' -ForegroundColor Green
-            } else {
-                Write-Host 'Mande este link para quem vai fazer a manutencao:' -ForegroundColor Yellow
-            }
-            Write-Host $enviado
-            Write-Host '(NAO faca login com a sua conta. Se o navegador abrir sozinho, pode fechar.)'
+    # 1o jeito, sem site: pede aprovacao com um codigo secreto e espera. Aprovado (painel ou botao no
+    # Telegram), o bmsm.uk entrega uma chave do Tailscale de UM uso, so com tag:cliente, e o PC entra sozinho.
+    $codigo = -join ((1..32) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+    $pedido = Avisar @{ tipo = 'pedido'; pc = $pc; usuario = $usr; codigo = $codigo }
+    if ($pedido) {
+        Write-Host 'Pedido de acesso ENVIADO. Aguardando a aprovacao (ate 15 minutos)...' -ForegroundColor Green
+        Write-Host '(Quem faz a manutencao aprova no painel ou no Telegram. Nao precisa fazer nada aqui.)'
+        $fim = (Get-Date).AddMinutes(15); $chave = $null; $n = 0
+        while ((Get-Date) -lt $fim) {
+            Start-Sleep -Seconds 3
+            try { $r = Invoke-RestMethod $AVISO -Headers @{ 'x-pedido' = $codigo } -TimeoutSec 15 } catch { continue }
+            if ($r.estado -eq 'aprovado' -and $r.chave) { $chave = $r.chave; break }
+            if ($r.estado -eq 'recusado') { Falha 'o pedido de acesso foi recusado.' }
+            if ((++$n % 10) -eq 0) { Write-Host ("  aguardando... {0:N0} min" -f ((Get-Date) - $fim.AddMinutes(-15)).TotalMinutes) -ForegroundColor DarkGray }
         }
-    }
-    if (-not $st -or $st.BackendState -ne 'Running') {
-        Avisar @{ tipo = 'erro'; pc = $pc; usuario = $usr; msg = 'Tailscale nao foi aprovado em 15 min' } | Out-Null
-        Falha 'o acesso nao foi aprovado em 15 minutos. Rode o comando de novo.'
+        if (-not $chave) {
+            Avisar @{ tipo = 'erro'; pc = $pc; usuario = $usr; msg = 'pedido de acesso nao foi aprovado em 15 min' } | Out-Null
+            Falha 'o acesso nao foi aprovado em 15 minutos. Rode o comando de novo.'
+        }
+        Write-Host 'Aprovado! Entrando na rede...' -ForegroundColor Green
+        & $TS up --unattended --reset --advertise-tags=tag:cliente "--authkey=$chave" 2>&1 | Out-Host
+        $chave = $null
+        for ($i = 0; $i -lt 30; $i++) { Start-Sleep -Seconds 2; $st = Estado; if ($st -and $st.BackendState -eq 'Running') { break } }
+        if (-not $st -or $st.BackendState -ne 'Running') { Falha 'aprovado, mas o Tailscale nao conectou. Rode o comando de novo.' }
+    } else {
+        # 2o jeito (se o bmsm.uk nao respondeu): o link de login do Tailscale, como antes
+        $up = Start-Process -FilePath $TS -ArgumentList 'up','--unattended','--reset','--advertise-tags=tag:cliente' -WindowStyle Hidden -PassThru
+        $enviado = ''
+        $fim = (Get-Date).AddMinutes(15)
+        while ((Get-Date) -lt $fim) {
+            Start-Sleep -Seconds 2
+            $st = Estado
+            if ($st -and $st.BackendState -eq 'Running') { break }
+            if ($st -and $st.AuthURL -and $st.AuthURL -ne $enviado) {
+                $enviado = $st.AuthURL
+                Write-Host ''
+                if (Avisar @{ tipo = 'login'; pc = $pc; usuario = $usr; link = $enviado }) {
+                    Write-Host 'Pedido de acesso ENVIADO. Agora e so aguardar a aprovacao...' -ForegroundColor Green
+                } else {
+                    Write-Host 'Mande este link para quem vai fazer a manutencao:' -ForegroundColor Yellow
+                }
+                Write-Host $enviado
+                Write-Host '(NAO faca login com a sua conta. Se o navegador abrir sozinho, pode fechar.)'
+            }
+        }
+        if (-not $st -or $st.BackendState -ne 'Running') {
+            Avisar @{ tipo = 'erro'; pc = $pc; usuario = $usr; msg = 'Tailscale nao foi aprovado em 15 min' } | Out-Null
+            Falha 'o acesso nao foi aprovado em 15 minutos. Rode o comando de novo.'
+        }
     }
 } else {
     Write-Host 'Tailscale ja estava conectado.'

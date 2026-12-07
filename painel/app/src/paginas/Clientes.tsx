@@ -6,7 +6,7 @@ import { Area, Botao, Cabecalho, Campo, Confirmar, Estado, Modal } from '../ui';
 
 type Relatorio = { chave: string; pc: string; usuario: string; quando: string; tamanho: number };
 
-type Pedido = { pc: string; usuario: string; link: string; quando: string; minutos: number; expirado: boolean };
+type Pedido = { pc: string; usuario: string; link?: string; modo?: 'chave'; estado?: string; quando: string; minutos: number; expirado: boolean };
 
 export default function Clientes({ aoContar }: { aoContar: (online: number, total: number) => void }) {
   const [lista, setLista] = useState<Cliente[] | null>(null);
@@ -17,6 +17,7 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
   const [ocultos, setOcultos] = useState(false);
   const [sel, setSel] = useState<string | null>(() => location.hash.split('/')[1] || null);
   const busca = useRef<HTMLInputElement>(null);
+  const acaoTopo = useAcao();
 
   const carregar = useCallback(async () => {
     try {
@@ -79,9 +80,17 @@ export default function Clientes({ aoContar }: { aoContar: (online: number, tota
                 <b>{p.pc}</b> <span className="mudo">({p.usuario})</span> pediu acesso há {p.minutos} min
                 <div className="mudo">{p.expirado
                   ? 'passou de 15 min: o acesso.ps1 desistiu. Peça para rodar de novo.'
-                  : 'o acesso.ps1 está esperando: aprove e depois clique em Connect. O PC aparece na lista em seguida.'}</div>
+                  : p.modo === 'chave' ? 'o acesso.ps1 está esperando. Aprovou, o PC entra na rede sozinho (uma vez só: depois fica até você remover).'
+                  : 'o acesso.ps1 está esperando: aprove no site e clique em Connect. O PC aparece na lista em seguida.'}</div>
               </div>
-              {!p.expirado && <a className="btn pri" href={p.link} target="_blank" rel="noreferrer">aprovar</a>}
+              {!p.expirado && p.modo === 'chave' && p.estado === 'esperando' && (
+                <span className="acoes-linha">
+                  <Botao mini tipo="perigo" onClick={async () => { await acaoTopo(() => enviar('/api/pedidos/aprovar', { pc: p.pc, recusar: true })); carregar(); }}>recusar</Botao>
+                  <Botao tipo="pri" onClick={async () => { await acaoTopo(() => enviar('/api/pedidos/aprovar', { pc: p.pc })); carregar(); }}>aprovar</Botao>
+                </span>
+              )}
+              {!p.expirado && p.modo === 'chave' && p.estado !== 'esperando' && <span className="mudo">{p.estado === 'aprovado' || p.estado === 'entregue' ? 'aprovado: entrando na rede...' : p.estado}</span>}
+              {!p.expirado && p.modo !== 'chave' && <a className="btn pri" href={p.link} target="_blank" rel="noreferrer">aprovar no site</a>}
             </div>
           ))}
         </div>

@@ -692,6 +692,19 @@ class H(BaseHTTPRequestHandler):
             abrir_ssh(c)
             return {"msg": f"Terminal aberto: ssh {c['usuario']}@{c['ip']}"}
 
+        if rota == "/api/pedidos/aprovar":   # aprova (ou recusa) sem abrir site: o bmsm.uk entrega a chave ao PC
+            token = next(l.split("=", 1)[1].strip() for l in AVISO_ENV.read_text().splitlines() if l.startswith("PAINEL_TOKEN="))
+            corpo = json.dumps({"pc": d.get("pc"), "acao": "recusar" if d.get("recusar") else "aprovar"}).encode()
+            req = urllib.request.Request(AVISO_URL, method="PATCH", data=corpo, headers={
+                "Authorization": f"Bearer {token}", "Content-Type": "application/json", "User-Agent": "bmsm-kit"})
+            try:
+                r = json.loads(urllib.request.urlopen(req, timeout=30).read())
+            except urllib.error.HTTPError as e:
+                r = json.loads(e.read() or b"{}")
+            _aviso["quando"] = 0.0
+            if r.get("erro"):
+                raise RuntimeError(r["erro"])
+            return {"msg": f"{d.get('pc')}: {r.get('msg')}. O PC entra na rede em alguns segundos." if r.get("msg") == "aprovado" else f"{d.get('pc')}: {r.get('msg')}"}
         if rota == "/api/relatorios/apagar":
             apagar_aviso(str(d.get("chave", "")))
             return {"msg": "Relatorio apagado."}

@@ -19,8 +19,38 @@ export class PCs extends DurableObject {
   async apagar(chave) {
     await this.ctx.storage.delete(chave);
   }
+  async pegar(chave) {
+    return this.ctx.storage.get(chave);
+  }
 }
 const loja = env => env.PCS.get(env.PCS.idFromName('pcs'));
+
+// ------------------------------------------------ aprovar sem abrir site
+// O acesso.ps1 manda {tipo:'pedido', pc, codigo} e fica perguntando (GET com x-pedido: codigo).
+// Aprovar (botao no painel local ou no Telegram) cria uma chave do Tailscale de UM uso, 15 min,
+// so com tag:cliente, e entrega uma vez ao PC que tem o codigo. Quem nao tem o codigo nao recebe nada.
+async function criarChaveTs(env, pc) {
+  const r = await fetch('https://api.tailscale.com/api/v2/tailnet/-/keys', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.TS_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      capabilities: { devices: { create: { reusable: false, ephemeral: false, preauthorized: true, tags: ['tag:cliente'] } } },
+      expirySeconds: 900, description: `kit ${pc}`.slice(0, 50),
+    }),
+  });
+  if (!r.ok) throw new Error(`Tailscale respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return (await r.json()).key;
+}
+async function aprovar(env, pc, recusar = false) {
+  const k = `login:${pc}`;
+  const p = await loja(env).pegar(k);
+  if (!p || p.modo !== 'chave') return 'pedido nao encontrado (ou e do tipo link)';
+  if (p.estado !== 'esperando') return `pedido ja estava ${p.estado}`;
+  if (recusar) { await loja(env).guardar(k, { ...p, estado: 'recusado' }); return 'recusado'; }
+  const chave = await criarChaveTs(env, pc);
+  await loja(env).guardar(k, { ...p, estado: 'aprovado', chave });
+  return 'aprovado';
+}
 
 // compara sem vazar tempo
 function igual(a, b) {
@@ -80,6 +110,21 @@ async function excedeu(req) {
 async function telegram(req, env) {
   if (req.headers.get('x-telegram-bot-api-secret-token') !== env.TG_WEBHOOK_SECRET) return new Response('nao\n', { status: 403 });
   const u = await req.json().catch(() => ({}));
+  const permitidosCq = String(env.TELEGRAM_PERMITIDOS || '').split(',');
+  if (u.callback_query) {   // botao Aprovar/Recusar da mensagem de pedido
+    const cq = u.callback_query, chat = String(cq.message?.chat?.id ?? '');
+    let resp = 'nao permitido';
+    if (permitidosCq.includes(chat) || permitidosCq.includes(String(cq.from?.id))) {
+      const [acao, ...resto] = String(cq.data || '').split(':');
+      try { resp = await aprovar(env, resto.join(':'), acao === 'no'); } catch (e) { resp = `erro: ${e.message}`; }
+      if (resp === 'aprovado' || resp === 'recusado') {
+        await tg(env, 'editMessageText', { chat_id: cq.message.chat.id, message_id: cq.message.message_id,
+          text: `${cq.message.text}\n\n${resp === 'aprovado' ? '✅ aprovado' : '✖ recusado'} por ${cq.from?.first_name || '?'}` });
+      }
+    }
+    await tg(env, 'answerCallbackQuery', { callback_query_id: cq.id, text: resp });
+    return new Response('ok');
+  }
   const m = u.message;
   if (!m || !m.text) return new Response('ok');
   const permitidos = String(env.TELEGRAM_PERMITIDOS || '').split(',');
@@ -96,6 +141,23 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/tg' && req.method === 'POST') return telegram(req, env);
+    const codigo = req.headers.get('x-pedido');
+    if (req.method === 'GET' && codigo) {   // o acesso.ps1 pergunta se ja foi aprovado
+      if (!/^[a-f0-9]{32,64}$/.test(codigo)) return new Response('codigo invalido\n', { status: 400 });
+      const p = (await loja(env).todos()).find(x => x.tipo === 'login' && x.codigo === codigo);
+      if (!p) return Response.json({ estado: 'desconhecido' });
+      if (p.estado === 'aprovado' && p.chave) {   // entrega a chave UMA vez
+        await loja(env).guardar(`login:${p.pc}`, { ...p, estado: 'entregue', chave: undefined });
+        return Response.json({ estado: 'aprovado', chave: p.chave });
+      }
+      return Response.json({ estado: p.estado });
+    }
+    if (req.method === 'PATCH') {   // o painel aprova ou recusa
+      if (!igual(req.headers.get('authorization') || '', `Bearer ${env.PAINEL_TOKEN}`)) return new Response('nao\n', { status: 403 });
+      const b = await req.json().catch(() => ({}));
+      try { return Response.json({ msg: await aprovar(env, String(b.pc || ''), b.acao === 'recusar') }); }
+      catch (e) { return Response.json({ erro: String(e.message || e) }, { status: 502 }); }
+    }
     if ((req.method === 'GET' || req.method === 'DELETE') && req.headers.get('authorization')) {
       if (!igual(req.headers.get('authorization'), `Bearer ${env.PAINEL_TOKEN}`)) return new Response('nao\n', { status: 403 });
       // a chave vai no corpo/cabecalho: a rota bmsm.uk/aviso nao casa com ?query (da 522)
@@ -143,7 +205,13 @@ export default {
     }
     let texto, botao = null;
 
-    if (d.tipo === 'login') {
+    if (d.tipo === 'pedido') {
+      const cod = String(d.codigo || '');
+      if (!/^[a-f0-9]{32,64}$/.test(cod)) return new Response('codigo invalido\n', { status: 400 });
+      await loja(env).guardar(`login:${pc}`, { tipo: 'login', modo: 'chave', pc, usuario: usuario.split('\\').pop(), codigo: cod, estado: 'esperando', quando: new Date().toISOString() });
+      texto = `🔑 ${pc} quer acesso\nUsuario: ${usuario}\n\nToque em Aprovar (ou aprove no painel). Nao precisa abrir site.`;
+      botao = { inline_keyboard: [[{ text: '✅ Aprovar', callback_data: `ok:${pc}`.slice(0, 64) }, { text: '✖ Recusar', callback_data: `no:${pc}`.slice(0, 64) }]] };
+    } else if (d.tipo === 'login') {
       const link = String(d.link || '');
       if (!/^https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9]+$/.test(link))
         return new Response('link invalido\n', { status: 400 });
