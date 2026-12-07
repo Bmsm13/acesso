@@ -1,7 +1,7 @@
 name: teste-windows
 on:
   push:
-    paths: ['acesso.ps1', 'acesso.exe', '.github/workflows/teste-windows.yml']
+    paths: ['acesso.ps1', 'kit.ps1', 'acesso.exe', '.github/workflows/teste-windows.yml']
   workflow_dispatch:
 jobs:
   windows:
@@ -38,3 +38,12 @@ jobs:
         env:
           ACESSO_TESTE: '1'
         run: .\acesso.exe
+      - name: Roda o kit.ps1 em modo teste (diagnostico + licenca)
+        shell: powershell
+        env:
+          KIT_TESTE: '1'
+        run: |
+          $e = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\kit.ps1", [ref]$null, [ref]$e) | Out-Null
+          if ($e) { $e; throw 'kit.ps1 com erro de sintaxe' }
+          .\kit.ps1
