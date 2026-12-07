@@ -64,6 +64,7 @@ export default function Config() {
         </div>
       </Secao>}
 
+      <IAnoKit />
       <IAs />
     </>
   );
@@ -198,6 +199,41 @@ function IAs() {
       </Modal>
       <Confirmar aberto={tirar !== null} titulo="excluir ia" botao="excluir" texto={<>Excluir <b>{tirar?.nome}</b> (e a chave dela) deste PC?</>}
         nao={() => setTirar(null)} sim={async () => { const t = tirar!; setTirar(null); pos(await acao(() => enviar<ListaIAs & { msg: string }>('/api/ias/remover', { id: t.id }))); }} />
+    </Secao>
+  );
+}
+
+// ------------------------------------------------------------ ia no kit (ajuda quando da erro no PC do cliente)
+function IAnoKit() {
+  const acao = useAcao();
+  const [modo, setModo] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => { pegar<{ menu: { ia?: { modo: string } } }>('/api/menu').then(r => setModo(r.menu.ia?.modo ?? 'desligada')); }, []);
+  const trocar = async (m: string) => {
+    setSalvando(true);
+    const r = await acao(() => enviar<{ msg: string; modo: string }>('/api/menu/ia', { modo: m }), r => `ia no kit: ${r.modo}. ${r.msg}`);
+    if (r) setModo(r.modo);
+    setSalvando(false);
+  };
+  if (modo === null) return null;
+  const OPCOES: [string, string, string][] = [
+    ['desligada', 'desligada', 'O kit só mostra o erro.'],
+    ['apisfreellm', 'APIsFreeLLM (grátis, sem chave)', 'Quando algo dá erro de novo, o kit pergunta "pedir ajuda à IA?". A IA explica em português e pode sugerir um comando: o kit mostra e só roda se você disser que sim. Chamada do PC do cliente; limite por IP (10 mil pedidos por dia, de cada cliente). Vai só o erro e o trecho do script, com nome do PC, usuário e pastas pessoais trocados por marcadores.'],
+  ];
+  return (
+    <Secao titulo="ia no kit" extra={<span className="mudo">publica sozinho · chega ao kit em até 5 min</span>}>
+      <div className="modos-ia">
+        {OPCOES.map(([id, nome, txt]) => (
+          <label key={id} className={`opcao ${modo === id ? 'sel' : ''}`}>
+            <input type="radio" name="ia-kit" checked={modo === id} disabled={salvando} onChange={() => trocar(id)} />
+            <span><b>{nome}</b><span className="mudo">{txt}</span></span>
+          </label>
+        ))}
+        <label className="opcao desligada-opcao">
+          <input type="radio" disabled />
+          <span><b>Claude pelo bmsm.uk (com prazo)</b><span className="mudo">Precisa de uma chave de API da Anthropic, guardada escondida no Cloudflare. Fica para quando você criar a chave.</span></span>
+        </label>
+      </div>
     </Secao>
   );
 }

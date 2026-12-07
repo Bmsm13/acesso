@@ -100,3 +100,19 @@ jobs:
           $sem = Baixar 'https://nao-existe-mesmo-bmsm-teste.invalid/x.ps1'
           if ($null -ne $sem) { throw 'dominio inexistente deveria voltar vazio' }
           'dominio inexistente: OK'
+      - name: Ajuda da IA (APIsFreeLLM) responde a um erro de exemplo
+        shell: powershell
+        env:
+          KIT_TESTE: '1'
+          KIT_SO_FUNCOES: '1'
+        run: |
+          . .\kit.ps1
+          try {
+            $j = PerguntaIA 'rodar um script de teste' "Start-Service : Cannot find any service with service name 'spoolerx'." 'Start-Service spoolerx'
+            "explicacao: $($j.explicacao)"
+            "comando: $($j.comando)"
+            if (-not $j.explicacao) { throw 'a IA respondeu vazio' }
+          } catch {
+            # servico gratis de terceiros: fora do ar nao quebra o teste do kit, so avisa
+            "AVISO: APIsFreeLLM nao respondeu: $($_.Exception.Message)"
+          }

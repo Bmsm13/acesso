@@ -681,9 +681,23 @@ class H(BaseHTTPRequestHandler):
                 if al:
                     raise Confirmar("O menu tem pontos de atencao.", al)
             with TRAVA:
+                # a "ia no kit" se edita em config, nao no rascunho do menu: preserva a que esta publicada
+                atual = MENU.ler()
+                if "ia" in atual:
+                    menu["ia"] = atual["ia"]
                 MENU.gravar(menu)
                 msg = publicar_git(["menu.json"], d.get("mensagem") or "menu do kit: alterado pelo painel")
             return {"msg": msg, "menu": menu}
+        if rota == "/api/menu/ia":
+            modo = d.get("modo")
+            if modo not in kitmenu.MODOS_IA:
+                raise ValueError("modo desconhecido")
+            with TRAVA:
+                menu = MENU.ler()
+                menu["ia"] = {"modo": modo}
+                MENU.gravar(menu)
+                msg = publicar_git(["menu.json"], f"ia no kit: {modo}")
+            return {"msg": msg, "modo": modo}
 
         # ---------------------------------------------- scripts proprios
         if rota == "/api/scripts/salvar":

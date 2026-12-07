@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 
+MODOS_IA = {"desligada", "apisfreellm"}   # ajuda da IA no kit quando da erro (config > ia no kit)
 INTERNOS = {"acesso", "diagnostico", "limpeza", "licenca", "reparos"}
 TIPOS = {"interno", "script", "submenu", "sequencia"}
 NOME_SCRIPT = re.compile(r"^[a-z0-9][a-z0-9._-]{0,60}\.(ps1|cmd|bat)$")
@@ -71,6 +72,8 @@ class Menu:
                     itens(it.get("itens") or [], nome, nivel + 1)
 
         itens(menu["itens"], "menu", 1)
+        if "ia" in menu and (menu["ia"] or {}).get("modo") not in MODOS_IA:
+            raise ValueError("ia do kit: modo desconhecido")
 
     def passos(self, menu):
         """Todos os scripts que o menu roda: [(onde, passo)]."""
