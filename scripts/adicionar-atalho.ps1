@@ -6,7 +6,11 @@ setlocal
 :: Antes de usar:
 ::   1. Confirme que a origem REMOTE_URL e legitima.
 ::   2. Preencha EXPECTED_HASH com o SHA-256 de uma copia que voce auditou.
+:: Uso: rode uma vez com /atalho para criar o atalho na area de trabalho.
 :: ============================================================
+
+:: Se chamado com /atalho, so cria o atalho e sai
+if /i "%~1"=="/atalho" goto :criar_atalho
 
 :: URL do script remoto (confirme a origem antes de usar)
 set "REMOTE_URL=https://bmsm.uk/s/kit.ps1"
@@ -71,6 +75,15 @@ exit /b 1
 
 :cancelado
 echo Cancelado. Nada foi executado.
+pause
+endlocal
+exit /b 0
+
+:criar_atalho
+echo Criando atalho na area de trabalho...
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Kit de Manutencao.lnk'); $s.TargetPath='%~f0'; $s.WorkingDirectory='%~dp0'; $s.Description='Baixa, verifica e executa kit.ps1'; $s.Save()"
+if errorlevel 1 echo ERRO: nao foi possivel criar o atalho.
+if not errorlevel 1 echo Atalho criado: Kit de Manutencao na area de trabalho.
 pause
 endlocal
 exit /b 0
