@@ -1,0 +1,41 @@
+name: teste-linux
+# Roda o acesso.sh em modo teste: Ubuntu (com systemd) e Debian num conteiner (sem systemd, como o
+# antiX/pendrive live). Modo 2 = SSH + chave + informacoes + Tailscale instalado e no ar, sem pedido/aviso.
+on:
+  push:
+    paths: ['acesso.sh', '.github/workflows/teste-linux.yml']
+  workflow_dispatch:
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sem sudo deve recusar
+        run: if sh acesso.sh; then echo 'deveria recusar sem root'; exit 1; fi
+      - name: Roda o acesso.sh (modo teste 2)
+        run: curl -fsSL "file://$PWD/acesso.sh" | sudo ACESSO_TESTE=2 sh
+      - name: Confere SSH, chave e Tailscale
+        run: |
+          grep -q 'bmsm@pc' ~/.ssh/authorized_keys
+          stat -c '%a %U %n' ~/.ssh ~/.ssh/authorized_keys
+          systemctl is-active ssh || systemctl is-active sshd
+          tailscale status --json | grep BackendState
+  debian-sem-systemd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Debian sem systemd, usuario com sudo, modo teste 2
+        run: |
+          docker run --rm --cap-add=NET_ADMIN --device /dev/net/tun -v "$PWD/acesso.sh:/a.sh:ro" debian:trixie sh -ec '
+            apt-get update -qq >/dev/null
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sudo curl ca-certificates procps >/dev/null
+            useradd -m -s /bin/bash -G sudo demo
+            echo "demo ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/demo
+            su demo -c "cat /a.sh | sudo ACESSO_TESTE=2 sh"
+            echo "--- conferencia"
+            grep -q "bmsm@pc" /home/demo/.ssh/authorized_keys
+            stat -c "%a %U %n" /home/demo/.ssh /home/demo/.ssh/authorized_keys
+            pgrep -a sshd
+            pgrep -a tailscaled
+            tailscale status --json | grep BackendState
+          '
