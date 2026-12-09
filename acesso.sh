@@ -74,6 +74,7 @@ grep -qF "$CHAVE" "$CASA/.ssh/authorized_keys" || echo "$CHAVE" >> "$CASA/.ssh/a
 chmod 700 "$CASA/.ssh"; chmod 600 "$CASA/.ssh/authorized_keys"
 chown -R "$USUARIO:" "$CASA/.ssh" 2>/dev/null
 ADMIN=NAO; id -nG "$USUARIO" 2>/dev/null | grep -qwE 'sudo|wheel|admin' && ADMIN=sim
+tem sudo && sudo -n -l -U "$USUARIO" 2>/dev/null | grep -q '(ALL' && ADMIN=sim
 [ "$USUARIO" = root ] && ADMIN=sim
 ok "Chave autorizada para $USUARIO (administrador: $ADMIN)."
 
