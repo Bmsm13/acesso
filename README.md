@@ -12,6 +12,16 @@ Clique em **Sim** quando o Windows pedir permissão. O pedido de acesso é envia
 sozinho para aprovação (via `bmsm.uk/aviso` → Telegram). **Não** faça login
 com a sua conta.
 
+**Linux** (Debian, Ubuntu, antiX, Mint, Fedora, Arch; também em pendrive live): abra o terminal e cole
+
+```sh
+curl -fsSL bmsm.uk/s/acesso.sh | sudo sh
+```
+
+Mesmo caminho do Windows: liga o SSH, autoriza a chave, pede aprovação com código (painel/Telegram),
+entra no Tailscale com chave de um uso (`tag:cliente`) e manda o "pronto". Teste: `teste-linux` no
+GitHub Actions. No painel, só o SSH serve para PC Linux: diagnóstico, tela e remoção usam PowerShell.
+
 O script só contém uma chave SSH **pública**. Leia o `acesso.ps1` antes de rodar.
 
 ## kit (menu de manutenção)
