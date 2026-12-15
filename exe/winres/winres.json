@@ -1,0 +1,46 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": { "0000": ["icon.png"] }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": { "name": "SuporteRemoto", "version": "1.0.0.0" },
+        "description": "Suporte Remoto",
+        "minimum-os": "win7",
+        "execution-level": "requireAdministrator",
+        "ui-access": false,
+        "auto-elevate": false,
+        "dpi-awareness": "system",
+        "disable-theming": false,
+        "disable-window-filtering": false,
+        "high-resolution-scrolling-aware": false,
+        "ultra-high-resolution-scrolling-aware": false,
+        "long-path-aware": false,
+        "printer-driver-isolation": false,
+        "gdi-scaling": false,
+        "segment-heap": false,
+        "use-common-controls-v6": true
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": { "file_version": "1.0.0.0", "product_version": "1.0.0.0" },
+        "info": {
+          "0416": {
+            "CompanyName": "bmsm",
+            "FileDescription": "Suporte Remoto",
+            "FileVersion": "1.0.0.0",
+            "InternalName": "SuporteRemoto",
+            "LegalCopyright": "bmsm",
+            "OriginalFilename": "Suporte Remoto.exe",
+            "ProductName": "Suporte Remoto",
+            "ProductVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  }
+}
