@@ -96,7 +96,7 @@ class Menu:
         return out
 
     def gravar(self, menu):
-        self.arq.write_text(json.dumps(menu, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        self.arq.write_text(json.dumps(menu, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     # -------------------------------------------------------------- scripts
     def nome_ok(self, nome):
@@ -125,7 +125,7 @@ class Menu:
     def gravar_script(self, nome, codigo):
         self.pasta.mkdir(exist_ok=True)
         # fim de linha sempre LF: o PowerShell le os dois, e o diff no painel fica limpo
-        (self.pasta / self.nome_ok(nome)).write_text(codigo.replace("\r\n", "\n"), encoding="utf-8")
+        (self.pasta / self.nome_ok(nome)).write_text(codigo.replace("\r\n", "\n"), encoding="utf-8", newline="\n")
 
     def apagar_script(self, nome):
         nome = self.nome_ok(nome)

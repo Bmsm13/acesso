@@ -220,6 +220,8 @@ def _ligar(servico, url):
         return   # respondeu (com erro de rota): esta de pe
     except Exception:
         pass
+    if os.name == "nt":
+        raise RuntimeError(f"o {servico} era um servico do PC Linux: escolha outra IA")
     subprocess.run(["systemctl", "--user", "start", servico], capture_output=True, timeout=30)
     for _ in range(30):
         try:
@@ -245,7 +247,8 @@ def chamar(ia, sistema, texto):
                "--system-prompt", sistema, "--output-format", "json", "Faca o que o sistema pede com o texto da entrada padrao."]
         env = {**os.environ, "CLAUDE_CONFIG_DIR": ia["conta"]}
         try:
-            r = subprocess.run(cmd, input=texto, capture_output=True, text=True, timeout=240, env=env, cwd=str(DADOS))
+            r = subprocess.run(cmd, input=texto, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=240, env=env, cwd=str(DADOS), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except subprocess.TimeoutExpired:
             raise RuntimeError("o Claude Code demorou mais de 4 min")
         try:

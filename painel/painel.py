@@ -11,7 +11,7 @@ Uso:  bmsm-kit   (ou python3 painel/painel.py)  ->  http://127.0.0.1:8790
 So escuta em 127.0.0.1. Biblioteca padrao, sem dependencias.
 """
 import datetime as dt
-import fcntl
+import os
 import sys
 import time
 import urllib.error
@@ -30,6 +30,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ia  # noqa: E402  (painel/ia.py)
 import kitmenu  # noqa: E402  (painel/kitmenu.py)
+
+WINDOWS = os.name == "nt"
+if WINDOWS:
+    import msvcrt
+else:
+    import fcntl
+SEM_JANELA = subprocess.CREATE_NO_WINDOW if WINDOWS else 0   # comando de fundo nao pisca console na tela
 
 PORTA = 8790
 AQUI = Path(__file__).resolve().parent
@@ -52,10 +59,42 @@ UA_PS = "Mozilla/5.0 (Windows NT; Windows NT 10.0; pt-BR) WindowsPowerShell/5.1.
 
 def rodar(*cmd, timeout=15):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, creationflags=SEM_JANELA)
         return r.returncode, r.stdout, r.stderr
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, "", str(e)
+
+
+def achar_programa(nome, *caminhos):
+    """O programa no PATH ou, no Windows, nas pastas de instalacao de costume."""
+    achado = shutil.which(nome)
+    if achado or not WINDOWS:
+        return achado
+    for var in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        for c in caminhos:
+            p = Path(os.environ.get(var) or "C:/nao-existe") / c
+            if p.is_file():
+                return str(p)
+    return None
+
+
+def abrir_terminal(titulo, cmd):
+    """Abre cmd numa janela de terminal: kitty no Linux, PowerShell no Windows."""
+    if not WINDOWS:
+        if not shutil.which("kitty"):
+            raise ValueError("kitty nao encontrado.")
+        subprocess.Popen(["kitty", "--title", titulo, *cmd],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return
+    import base64
+    aspas = lambda s: "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", s) + "'"
+    # se o comando falhar, a janela espera: senao ela some antes de dar para ler o erro
+    ps = (f"$Host.UI.RawUI.WindowTitle = {aspas(titulo)}\n& {' '.join(aspas(c) for c in cmd)}\n"
+          "if ($LASTEXITCODE) { Read-Host 'Terminou com erro. Enter fecha' }")
+    subprocess.Popen(["powershell.exe", "-NoLogo", "-NoProfile", "-EncodedCommand",
+                      base64.b64encode(ps.encode("utf-16-le")).decode()],
+                     creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 
 def agora():
@@ -218,15 +257,20 @@ def registrar_hostkey(c):
         if hk.split()[1] not in out:
             if out.strip():   # identidade antiga desse IP (PC reinstalado ou IP reaproveitado): troca pela nova
                 rodar("ssh-keygen", "-R", c["ip"], "-f", str(kh))
-            with open(kh, "a") as f:
+            with open(kh, "a", encoding="utf-8", newline="\n") as f:
                 f.write(f"{c['ip']} {hk}\n")
 
 
 def abrir_arquivos(c):
-    """Thunar no disco do PC do cliente, pelo SFTP do proprio SSH (mesma chave, nada a instalar la)."""
+    """Arquivos do PC do cliente pelo SFTP do proprio SSH (mesma chave, nada a instalar la).
+    Linux: Thunar. Windows: sftp no terminal (get baixa, put envia)."""
     pode_conectar(c)
     registrar_hostkey(c)
     url = f"sftp://{c['usuario']}@{c['ip']}/C:/Users/{c['usuario']}"
+    if WINDOWS:
+        abrir_terminal(f"Arquivos {c['apelido'] or c['host']}",
+                       ["sftp", "-o", "StrictHostKeyChecking=accept-new", f"{c['usuario']}@{c['ip']}"])
+        return url
     subprocess.Popen(["thunar", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return url
 
@@ -252,15 +296,12 @@ Write-Host "Pi no PC $env:COMPUTERNAME (usuario $env:USERNAME). Ctrl+C duas veze
 
 def abrir_pi(c):
     pode_conectar(c)
-    if not shutil.which("kitty"):
-        raise ValueError("kitty nao encontrado.")
     registrar_hostkey(c)
     import base64
     enc = base64.b64encode(PI_REMOTO.encode("utf-16-le")).decode()
     nome = c["apelido"] or c["host"]
-    subprocess.Popen(["kitty", "--title", f"Pi em {nome}", "ssh", "-t", "-o", "StrictHostKeyChecking=accept-new",
-                      f"{c['usuario']}@{c['ip']}", f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}"],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    abrir_terminal(f"Pi em {nome}", ["ssh", "-t", "-o", "StrictHostKeyChecking=accept-new", f"{c['usuario']}@{c['ip']}",
+                                     f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}"])
 
 
 # Tela remota: pelo SSH (sem aparecer nada na tela do cliente) instala o RustDesk se faltar, configura
@@ -302,7 +343,7 @@ TELA_JOBS = {}   # id do cliente -> {"fase", "fim", "erro", "msg"}
 
 def tela_iniciar(c):
     pode_conectar(c)
-    rd = shutil.which("rustdesk")
+    rd = achar_programa("rustdesk", "RustDesk/rustdesk.exe")
     if not rd:
         raise ValueError("RustDesk nao esta instalado neste PC (o bmsm).")
     j = TELA_JOBS.get(c["id"])
@@ -324,7 +365,8 @@ def tela_trabalho(c, rd, j):
     try:
         p = subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=15",
                               f"{c['usuario']}@{c['ip']}", f"powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand {enc}"],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+                             encoding="utf-8", errors="replace", creationflags=SEM_JANELA)
         relogio = threading.Timer(420, p.kill)
         relogio.start()
         for l in p.stdout:
@@ -361,12 +403,9 @@ def tela_trabalho(c, rd, j):
 
 def abrir_ssh(c):
     pode_conectar(c)
-    if not shutil.which("kitty"):
-        raise ValueError("kitty nao encontrado.")
     nome = c["apelido"] or c["host"]
     registrar_hostkey(c)
-    subprocess.Popen(["kitty", "--title", f"SSH {nome}", "ssh", "-o", "StrictHostKeyChecking=accept-new", f"{c['usuario']}@{c['ip']}"],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    abrir_terminal(f"SSH {nome}", ["ssh", "-o", "StrictHostKeyChecking=accept-new", f"{c['usuario']}@{c['ip']}"])
 
 
 def mexer_ficha(cid, func):
@@ -493,8 +532,11 @@ def processar_pendentes():
     DADOS.mkdir(parents=True, exist_ok=True)
     with open(TRAVA_PENDENTES, "w") as trava:
         try:
-            fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            if WINDOWS:
+                msvcrt.locking(trava.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
             return
         pend = {cid for cid, f in ler_fichas().items() if (f.get("remocao") or {}).get("estado") == "pendente"}
         if not pend:
@@ -726,8 +768,12 @@ def config():
             item("Chave da API do Tailscale", False, f"tskey-api-...{ch[-4:]}. {e}")
     else:
         item("Chave da API do Tailscale", False, "nao configurada: sem ela nao da para tirar PC da rede")
-    cod, out, _ = rodar("systemctl", "--user", "is-active", "bmsm-kit-pendentes.timer")
-    item("Remocoes pendentes (timer)", out.strip() == "active", f"bmsm-kit-pendentes.timer {out.strip() or 'ausente'}")
+    if WINDOWS:
+        cod, _, _ = rodar("schtasks", "/Query", "/TN", "bmsm-kit-pendentes")
+        item("Remocoes pendentes (tarefa agendada)", cod == 0, "bmsm-kit-pendentes " + ("agendada" if cod == 0 else "ausente"))
+    else:
+        cod, out, _ = rodar("systemctl", "--user", "is-active", "bmsm-kit-pendentes.timer")
+        item("Remocoes pendentes (timer)", out.strip() == "active", f"bmsm-kit-pendentes.timer {out.strip() or 'ausente'}")
     do_aviso()
     n = len(_aviso["dados"])
     item("Dados do acesso.ps1 (bmsm.uk/aviso)", not _aviso["erro"],
@@ -846,14 +892,14 @@ class H(BaseHTTPRequestHandler):
             return {"msg": "Anotado."}
         if rota == "/api/clientes/pi":
             abrir_pi(achar_cliente(d.get("id")))
-            return {"msg": "Pi abrindo no kitty, pelo SSH (nao aparece na tela do cliente)."}
+            return {"msg": "Pi abrindo no terminal, pelo SSH (nao aparece na tela do cliente)."}
         if rota == "/api/clientes/tela":
             return tela_iniciar(achar_cliente(d.get("id")))
         if rota == "/api/clientes/tela/estado":
             return TELA_JOBS.get(d.get("id")) or {"fim": True, "erro": "", "msg": "", "fase": ""}
         if rota == "/api/clientes/arquivos":
             c = achar_cliente(d.get("id"))
-            return {"msg": f"Thunar aberto: {abrir_arquivos(c)}"}
+            return {"msg": f"Arquivos abertos: {abrir_arquivos(c)}"}
         if rota == "/api/clientes/ssh":
             c = achar_cliente(d.get("id"))
             abrir_ssh(c)
